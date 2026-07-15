@@ -38,8 +38,8 @@ export default function Home() {
             <span><AppIcon name="check" size={17} /> No account required</span>
           </div>
         </div>
-        <div className="hero-art hero-art-image">
-          <img src="/tool-universe.png" width={1672} height={941} loading="eager" fetchPriority="high" alt="Illustrated universe of image, document, media, developer, and calculator tools" />
+        <div className="hero-art hero-art-cutout">
+          <img src="/hero-tools-transparent.png" width={1254} height={1254} loading="eager" fetchPriority="high" alt="Connected image, document, video, audio, developer, and calculator tools" />
           <div className="hero-art-badge"><AppIcon name="shield" size={22} /><span><strong>{toolRouteCount} useful tools</strong><small>One consistent workspace</small></span></div>
         </div>
       </Reveal>
