@@ -175,7 +175,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
 
         {tool.mode === "file" && state === "input" ? (
           <motion.div className={dragActive ? `upload-state upload-${category.slug} drag-active` : `upload-state upload-${category.slug}`} onDragOver={(event) => { event.preventDefault(); setDragActive(true); }} onDragLeave={() => setDragActive(false)} onDrop={onDrop} whileHover={{ scale: 1.005 }}>
-            <div className="upload-visual"><img src="/tool-universe.png" alt="" /><span><AppIcon name={getToolIcon(tool)} size={42} /></span></div>
+            <div className="upload-visual upload-visual-transparent"><img src="/upload-illustration.png" alt="A file with an upload arrow and small image, document, and audio symbols" /></div>
             <span className="eyebrow">Start here</span><h2>Drop {tool.multiple ? "your files" : "a file"} here</h2>
             <p>{tool.accept ? `Accepted formats: ${tool.accept.replaceAll(",", ", ")}` : "Choose a compatible file from your device."}</p>
             <motion.button className="choose-file-button" type="button" onClick={() => inputRef.current?.click()} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}><AppIcon name="upload" size={19} /> Choose {tool.multiple ? "files" : "file"}</motion.button>
