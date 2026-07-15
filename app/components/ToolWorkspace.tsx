@@ -70,6 +70,10 @@ function defaultValues(tool: ToolDefinition): Values {
 
 function fileKey(file: File) { return `${file.name}-${file.size}-${file.lastModified}`; }
 function formatBytes(bytes: number) { return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`; }
+function friendlyFormat(format: string) {
+  const normalized = format.trim().replace(/^\./, "").replace("/*", "");
+  return normalized ? normalized.toUpperCase() : "FILE";
+}
 
 function getYoutubeId(value: string) {
   try {
@@ -103,6 +107,8 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const previewUrl = useMemo(() => files[0] ? URL.createObjectURL(files[0]) : "", [files]);
+  const activeStep = state === "result" ? 3 : state === "processing" || (tool.mode === "file" && state === "ready") ? 2 : 1;
+  const acceptedFormats = (tool.accept ?? "Compatible files").split(",").map(friendlyFormat).slice(0, 6);
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
@@ -164,23 +170,39 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
   return (
     <div className="tool-page page-shell" style={{ "--tool-accent": category.color, "--tool-soft": category.softColor } as React.CSSProperties}>
       <motion.section className="tool-title-panel" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
-        <span className="tool-title-icon"><AppIcon name={getToolIcon(tool)} size={47} /></span>
-        <div className="tool-title-copy"><span className="eyebrow">{category.name}</span><h1>{tool.title}</h1><p>{tool.description}</p></div>
-        <div className="tool-title-metrics"><span><AppIcon name="magic" /> Fast workflow</span><span><AppIcon name="lock" /> No file storage</span></div>
-        <motion.div className="tool-title-art" animate={{ y: [0, -6, 0], rotate: [0, 1.5, 0] }} transition={{ duration: 4, repeat: Infinity }}><AppIcon name="sparkle" /><AppIcon name={getToolIcon(tool)} size={62} /></motion.div>
+        <div className="tool-title-copy">
+          <span className="tool-title-kicker"><AppIcon name={category.icon} size={17} /> {category.name}<i />Browser workspace</span>
+          <h1>{tool.title}</h1><p>{tool.description}</p>
+          <div className="tool-title-metrics"><span><AppIcon name="magic" /> Fast workflow</span><span><AppIcon name="lock" /> Private by design</span><span><AppIcon name="userCheck" /> No account</span></div>
+        </div>
+        <div className="tool-title-visual" aria-hidden="true">
+          <span className="tool-visual-orbit orbit-a" /><span className="tool-visual-orbit orbit-b" />
+          <motion.div className="tool-title-art" animate={{ y: [0, -7, 0], rotate: [0, 1.5, 0] }} transition={{ duration: 4.5, repeat: Infinity }}><AppIcon name={getToolIcon(tool)} size={68} /></motion.div>
+          <span className="tool-visual-chip chip-fast"><AppIcon name="magic" size={15} /> Fast</span>
+          <span className="tool-visual-chip chip-private"><AppIcon name="shield" size={15} /> Private</span>
+        </div>
       </motion.section>
 
       <section className="workspace-card">
+        <WorkflowProgress activeStep={activeStep} structured={tool.mode !== "file"} />
         <AnimatePresence>{error ? <motion.div className="tool-error" role="alert" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}><AppIcon name="warning" /><span>{error}</span><button type="button" onClick={() => setError("")} aria-label="Dismiss error"><AppIcon name="close" /></button></motion.div> : null}</AnimatePresence>
 
         {tool.mode === "file" && state === "input" ? (
           <motion.div className={dragActive ? `upload-state upload-${category.slug} drag-active` : `upload-state upload-${category.slug}`} onDragOver={(event) => { event.preventDefault(); setDragActive(true); }} onDragLeave={() => setDragActive(false)} onDrop={onDrop} whileHover={{ scale: 1.005 }}>
-            <div className="upload-visual upload-visual-transparent"><img src="/upload-illustration.png" alt="A file with an upload arrow and small image, document, and audio symbols" /></div>
-            <span className="eyebrow">Start here</span><h2>Drop {tool.multiple ? "your files" : "a file"} here</h2>
-            <p>{tool.accept ? `Accepted formats: ${tool.accept.replaceAll(",", ", ")}` : "Choose a compatible file from your device."}</p>
-            <motion.button className="choose-file-button" type="button" onClick={() => inputRef.current?.click()} whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}><AppIcon name="upload" size={19} /> Choose {tool.multiple ? "files" : "file"}</motion.button>
+            <div className="upload-stage-copy">
+              <span className="upload-kicker"><i><AppIcon name="upload" size={16} /></i> Start with your {tool.multiple ? "files" : "file"}</span>
+              <h2>Drop {tool.multiple ? "your files" : "a file"}<br /><em>and let the tool do the rest.</em></h2>
+              <p>Drag and drop anywhere in this area, or browse your device. You will review everything before processing.</p>
+              <motion.button className="choose-file-button" type="button" onClick={() => inputRef.current?.click()} whileHover={{ y: -2, scale: 1.02 }} whileTap={{ scale: 0.97 }}><AppIcon name="upload" size={20} /> Browse {tool.multiple ? "files" : "file"}<AppIcon name="arrowRight" size={17} /></motion.button>
+              <div className="format-row"><span>Works with</span>{acceptedFormats.map((format) => <b key={format}>{format}</b>)}</div>
+            </div>
+            <motion.div className="upload-stage-visual" animate={{ y: [0, -7, 0] }} transition={{ duration: 5, repeat: Infinity }}>
+              <span className="upload-visual-halo" /><img src="/upload-illustration.png" alt="A file with an upload arrow and small image, document, and audio symbols" />
+              <span className="upload-float-badge badge-category"><AppIcon name={category.icon} size={20} /> {category.shortName}</span>
+              <span className="upload-float-badge badge-private"><AppIcon name="shield" size={18} /> Stays private</span>
+            </motion.div>
             <input ref={inputRef} hidden type="file" accept={tool.accept} multiple={tool.multiple} onChange={(event) => selectFiles(Array.from(event.target.files ?? []))} />
-            <div className="upload-assurances"><span><AppIcon name="shield" /> Private by design</span><span><AppIcon name="magic" /> Clear result state</span><span><AppIcon name="fileCheck" /> No sign-up</span></div>
+            <div className="upload-assurances"><span><i><AppIcon name="shield" /></i><b>Private by design</b><small>Files stay in this tab</small></span><span><i><AppIcon name="magic" /></i><b>Purpose-built</b><small>Settings match this tool</small></span><span><i><AppIcon name="fileCheck" /></i><b>Clear result</b><small>Preview before download</small></span></div>
           </motion.div>
         ) : null}
 
@@ -223,15 +245,25 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
 
         {!(tool.mode === "file" && state === "input") ? (
           <div className="workspace-actions">
-            <motion.button className="secondary-action" type="button" onClick={reset} whileTap={{ scale: 0.97 }}><AppIcon name="restart" /> Clear</motion.button>
+            <div className="workspace-action-context"><span>{state === "result" ? "Your result is ready" : state === "processing" ? "Creating your result" : "Everything looks good"}</span><strong>{state === "result" ? "Save, copy, or start again" : state === "processing" ? "Keep this tab open for a moment" : "Continue when you are ready"}</strong></div>
+            <motion.button className="secondary-action" type="button" onClick={reset} whileTap={{ scale: 0.97 }}><AppIcon name="restart" /> Start over</motion.button>
             {state === "result" && result ? <div className="result-actions">{result.text ? <motion.button className="secondary-action" type="button" onClick={copyResult} whileTap={{ scale: 0.97 }}><AppIcon name="clipboard" />{copied ? "Copied" : "Copy result"}</motion.button> : null}{result.text && !result.blob ? <motion.button className="secondary-action" type="button" onClick={downloadText} whileTap={{ scale: 0.97 }}><AppIcon name="download" />Download text</motion.button> : null}{result.blob ? <motion.button className="primary-tool-action" type="button" onClick={() => downloadResult(result)} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}><AppIcon name="download" />Download result</motion.button> : result.previewUrl ? <a className="primary-tool-action" href={result.previewUrl} target="_blank" rel="noreferrer"><AppIcon name="arrowRight" />Open result</a> : null}</div> : <motion.button className="primary-tool-action" type="button" onClick={runTool} disabled={state === "processing" || (tool.mode === "file" && !files.length)} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>{state === "processing" ? <AppIcon name="restart" className="spin" /> : <AppIcon name="magic" />}{tool.action}</motion.button>}
           </div>
         ) : null}
       </section>
 
-      <section className="tool-privacy-banner"><AppIcon name="lock" /><div><strong>Private, consistent processing</strong><span>Inputs, settings, actions, progress, and results stay in predictable positions on every tool.</span></div><AppIcon name="shield" /></section>
+      <section className="tool-confidence-grid"><article><span><AppIcon name="lock" /></span><div><strong>Private by default</strong><small>Compatible files process inside your browser tab.</small></div></article><article><span><AppIcon name="magic" /></span><div><strong>Built for this task</strong><small>No generic settings or confusing extra controls.</small></div></article><article><span><AppIcon name="fileCheck" /></span><div><strong>Result you can use</strong><small>Preview, copy, open, or download in one clear step.</small></div></article></section>
     </div>
   );
+}
+
+function WorkflowProgress({ activeStep, structured }: { activeStep: number; structured: boolean }) {
+  const steps = [
+    { icon: structured ? "settings" : "upload", title: structured ? "Add details" : "Add file", text: structured ? "Enter your input" : "Choose from device" },
+    { icon: "magic", title: "Process", text: "Apply the tool" },
+    { icon: "fileCheck", title: "Use result", text: "Preview and save" },
+  ];
+  return <div className="workflow-progress" aria-label={`Step ${activeStep} of 3`}>{steps.map((step, index) => { const number = index + 1; const status = number < activeStep ? "complete" : number === activeStep ? "active" : "upcoming"; return <div className={`workflow-step ${status}`} key={step.title}><span className="workflow-step-icon">{number < activeStep ? <AppIcon name="check" size={19} /> : <AppIcon name={step.icon} size={19} />}</span><span><strong>{number}. {step.title}</strong><small>{step.text}</small></span>{index < steps.length - 1 ? <i><b /></i> : null}</div>; })}</div>;
 }
 
 function GenericFields({ fields, values, updateValue }: { fields: ToolField[]; values: Values; updateValue: (name: string, value: string | number | boolean) => void }) {
@@ -269,7 +301,7 @@ function StructuredWorkspace({ tool, state, values, updateValue, result, copied,
       <div className="structured-output-panel">
         <div className="panel-heading"><span><AppIcon name="fileCheck" /> Result</span>{result?.text ? <button type="button" onClick={copyResult}><AppIcon name="clipboard" />{copied ? "Copied" : "Copy"}</button> : null}</div>
         <MotionState stateKey={state}>
-          {state === "processing" ? <div className="processing-state"><AppIcon name="restart" className="spin" size={38} /><h2>Working…</h2><p>The processing API is validating and creating the result.</p></div> : result ? <div className="structured-result"><span className="result-check"><AppIcon name="check" /></span><h2>{result.message}</h2>{result.previewUrl && operation === "qr" ? <img className="result-image" src={result.previewUrl} alt="Generated QR code" /> : null}{result.previewUrl && operation === "youtube-thumbnail" ? <img className="thumbnail-result" src={result.previewUrl} alt="YouTube thumbnail" /> : null}{result.text ? <pre>{result.text}</pre> : null}<div className="result-details">{result.details?.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div> : <div className="empty-result"><div className={`empty-result-art art-${tool.category}`}><img src="/tool-universe.png" alt="" /><AppIcon name={getToolIcon(tool)} size={40} /></div><h2>Your result will appear here</h2><p>Review the input, then use the action button below.</p></div>}
+          {state === "processing" ? <div className="processing-state"><span className="processing-orb"><AppIcon name="magic" size={34} /></span><h2>Creating your result…</h2><p>The tool is checking your input and preparing a useful output.</p><div className="processing-bar"><span /></div></div> : result ? <div className="structured-result"><span className="result-check"><AppIcon name="check" /></span><h2>{result.message}</h2>{result.previewUrl && operation === "qr" ? <img className="result-image" src={result.previewUrl} alt="Generated QR code" /> : null}{result.previewUrl && operation === "youtube-thumbnail" ? <img className="thumbnail-result" src={result.previewUrl} alt="YouTube thumbnail" /> : null}{result.text ? <pre>{result.text}</pre> : null}<div className="result-details">{result.details?.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div> : <div className="empty-result"><div className="empty-result-visual"><span><AppIcon name={getToolIcon(tool)} size={42} /></span><i><AppIcon name="magic" size={19} /></i><b><AppIcon name="fileCheck" size={18} /></b></div><span className="eyebrow">Live preview</span><h2>Your result will appear here</h2><p>Review your input, then run the tool to see the finished result.</p></div>}
         </MotionState>
       </div>
     </div>
