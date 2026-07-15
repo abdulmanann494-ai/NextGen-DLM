@@ -233,6 +233,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
   const [trimSeconds, setTrimSeconds] = useState(10);
   const [speed, setSpeed] = useState(1.25);
   const [volume, setVolume] = useState(1.5);
+  const [frameDuration, setFrameDuration] = useState(450);
   const [note, setNote] = useState(() => ["protect-pdf", "unlock-pdf"].includes(tool.operation) ? "" : "Nextgen DLM");
   const [result, setResult] = useState<ProcessResult | null>(null);
   const [error, setError] = useState("");
@@ -291,7 +292,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
     setState("processing"); setError(""); setCopied(false);
     try {
       const processed = tool.mode === "file"
-        ? await processLocalFiles(tool, files, { quality: quality / 100, bitrate: audioBitrate, width, height: width, trimSeconds, speed, volume, watermark: note, note })
+        ? await processLocalFiles(tool, files, { quality: quality / 100, bitrate: audioBitrate, width, height: width, trimSeconds, speed, volume, frameDuration, watermark: note, note })
         : await processStructuredInput();
       setResult(processed); setState("result");
     } catch (caught) {
@@ -303,6 +304,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
   const reset = () => {
     setFiles([]); setResult(null); setError(""); setCopied(false); setValues(defaultValues(tool));
     setNote(["protect-pdf", "unlock-pdf"].includes(tool.operation) ? "" : "Nextgen DLM");
+    setFrameDuration(450);
     setState(tool.mode === "file" ? "input" : "ready");
   };
 
@@ -361,7 +363,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
                 ) : state === "processing" ? (
                   <div className="processing-checklist"><span className="eyebrow">In progress</span><h2>Preparing your output</h2><p>The workspace is applying this tool&apos;s settings.</p><div><span className="done"><AppIcon name="check" />Input checked</span><span className="active"><AppIcon name="magic" />Processing content</span><span><AppIcon name="fileCheck" />Packaging result</span></div><div className="completion-privacy"><AppIcon name="shield" /><span><strong>Keep this tab open</strong><small>The result will appear in the preview.</small></span></div></div>
                 ) : (
-                  <FileToolSettings tool={tool} quality={quality} setQuality={setQuality} audioBitrate={audioBitrate} setAudioBitrate={setAudioBitrate} width={width} setWidth={setWidth} trimSeconds={trimSeconds} setTrimSeconds={setTrimSeconds} speed={speed} setSpeed={setSpeed} volume={volume} setVolume={setVolume} note={note} setNote={setNote} />
+                  <FileToolSettings tool={tool} quality={quality} setQuality={setQuality} audioBitrate={audioBitrate} setAudioBitrate={setAudioBitrate} width={width} setWidth={setWidth} trimSeconds={trimSeconds} setTrimSeconds={setTrimSeconds} speed={speed} setSpeed={setSpeed} volume={volume} setVolume={setVolume} frameDuration={frameDuration} setFrameDuration={setFrameDuration} note={note} setNote={setNote} />
                 )}
               </MotionState>
             </div>
@@ -403,72 +405,74 @@ type FileSettingsProps = {
   trimSeconds: number; setTrimSeconds: (value: number) => void;
   speed: number; setSpeed: (value: number) => void;
   volume: number; setVolume: (value: number) => void;
+  frameDuration: number; setFrameDuration: (value: number) => void;
   note: string; setNote: (value: string) => void;
 };
 
-function FileToolSettings({ tool, quality, setQuality, audioBitrate, setAudioBitrate, width, setWidth, trimSeconds, setTrimSeconds, speed, setSpeed, volume, setVolume, note, setNote }: FileSettingsProps) {
+function SettingInfo({ icon, title, text, active = false }: { icon: string; title: string; text: string; active?: boolean }) {
+  return <div className={active ? "setting-choice active" : "setting-choice"}><AppIcon name={icon} /><span><strong>{title}</strong><small>{text}</small></span>{active ? <AppIcon name="check" /> : null}</div>;
+}
+
+function AdvancedOptions({ label, text }: { label: string; text: string }) {
+  return <details className="studio-advanced"><summary><AppIcon name="settings" /><span>{label}</span><AppIcon name="arrowDown" /></summary><p>{text}</p></details>;
+}
+
+function FileToolSettings({ tool, quality, setQuality, audioBitrate, setAudioBitrate, width, setWidth, trimSeconds, setTrimSeconds, speed, setSpeed, volume, setVolume, frameDuration, setFrameDuration, note, setNote }: FileSettingsProps) {
   const operation = tool.operation;
-  if (tool.category === "audio") return (
-    <div className="settings-stack reference-settings audio-settings">
-      {operation === "audio-compress" ? <>
-        <label className="range-setting studio-range"><span><strong>Target audio bitrate</strong><em>Estimated size: -{Math.max(12, Math.round((1 - audioBitrate / 365) * 100))}%</em></span><b>{audioBitrate} kbps</b><input type="range" min="32" max="320" step="32" value={audioBitrate} onChange={(event) => setAudioBitrate(Number(event.target.value))} /><small><i>32 kbps</i><i>128 kbps</i><i>192 kbps</i><i>320 kbps</i></small></label>
-        <div className="studio-section-label">Encoding presets</div>
-        <div className="preset-grid"><button className={audioBitrate === 128 ? "selected" : ""} type="button" onClick={() => setAudioBitrate(128)}><AppIcon name="music-notes-bold-duotone" /><span><strong>128 kbps</strong><small>High quality, smaller size</small></span>{audioBitrate === 128 ? <AppIcon name="check" /> : null}</button><button className={audioBitrate === 64 ? "selected" : ""} type="button" onClick={() => setAudioBitrate(64)}><AppIcon name="music-notes-bold-duotone" /><span><strong>64 kbps</strong><small>Smaller size, lower quality</small></span>{audioBitrate === 64 ? <AppIcon name="check" /> : null}</button><button type="button"><AppIcon name="slider" /><span><strong>Constant Bitrate (CBR)</strong><small>Steady bitrate, consistent quality</small></span></button><button type="button"><AppIcon name="music-notes-bold-duotone" /><span><strong>Variable Bitrate (VBR)</strong><small>Optimized quality and size</small></span></button></div>
-      </> : null}
-      {operation === "audio-convert" ? <><div className="studio-section-label">Select output format</div><div className="format-choice-grid"><button className="selected" type="button"><AppIcon name="music-notes-bold-duotone" /><strong>WAV</strong><small>Browser-native</small><AppIcon name="check" /></button>{["MP3", "OGG", "FLAC", "AAC", "M4A"].map((format) => <button type="button" disabled key={format}><AppIcon name="file" /><strong>{format}</strong><small>Coming soon</small></button>)}</div><div className="setting-choice active"><AppIcon name="slider" /><span><strong>48 kHz sample rate</strong><small>High-fidelity PCM audio</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="magic" /><span><strong>Preserve channels</strong><small>Keep the source channel layout</small></span><AppIcon name="check" /></div></> : null}
-      {["audio-trim", "audio-ringtone"].includes(operation) ? <><label className="input-setting"><span>Clip duration</span><div><input type="number" min="1" max="120" value={operation === "audio-ringtone" ? Math.min(30, trimSeconds) : trimSeconds} onChange={(event) => setTrimSeconds(Number(event.target.value))} /><small>seconds</small></div></label><div className="time-pair"><span><small>Start time</small><strong>00:00.000</strong></span><span><small>End time</small><strong>00:{String(Math.min(59, trimSeconds)).padStart(2, "0")}.000</strong></span></div></> : null}
-      {operation === "audio-speed" ? <label className="range-setting studio-range"><span><strong>Playback speed</strong><em>{speed.toFixed(2)}×</em></span><input type="range" min="0.5" max="2" step="0.05" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} /></label> : null}
-      {operation === "audio-volume" ? <label className="range-setting studio-range"><span><strong>Output volume</strong><em>{volume.toFixed(1)}×</em></span><input type="range" min="0.1" max="3" step="0.1" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label> : null}
-      {["audio-reverse", "audio-fade"].includes(operation) ? <div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name={operation === "audio-reverse" ? "restart" : "magic"} /><span><strong>{operation === "audio-reverse" ? "Reverse full track" : "Smooth two-sided fade"}</strong><small>{operation === "audio-reverse" ? "Play the complete audio backwards" : "Fade in at the start and out at the end"}</small></span><AppIcon name="check" /></button></div> : null}
-      <div className="studio-advanced"><AppIcon name="settings" /><span>Advanced options</span><AppIcon name="arrowDown" /></div>
-    </div>
-  );
-  if (tool.category === "video") return (
-    <div className="settings-stack reference-settings video-settings">
-      {["video-compress", "video-convert"].includes(operation) ? <label className="range-setting studio-range"><span><strong>{operation === "video-compress" ? "Target file size" : "Output quality"}</strong><em>{quality}%</em></span><b>{operation === "video-compress" ? `${Math.max(5, Math.round(quality / 3))} MB` : `${quality}%`}</b><input type="range" min="20" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /></label> : null}
-      <div className="studio-section-label">Resolution</div><div className="resolution-grid"><button type="button"><strong>1080p</strong><small>1920 × 1080</small></button><button className="selected" type="button"><strong>720p</strong><small>1280 × 720</small><AppIcon name="check" /></button><button type="button"><strong>480p</strong><small>854 × 480</small></button></div>
-      {["video-trim", "video-to-gif"].includes(operation) ? <label className="input-setting"><span>Output duration</span><div><input type="number" min="1" max="120" value={trimSeconds} onChange={(event) => setTrimSeconds(Number(event.target.value))} /><small>seconds</small></div></label> : null}
-      {operation === "video-speed" ? <label className="range-setting studio-range"><span><strong>Playback speed</strong><em>{speed.toFixed(2)}×</em></span><input type="range" min="0.5" max="2" step="0.05" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} /></label> : null}
-      <div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="video-frame-play-horizontal-bold-duotone" /><span><strong>Browser-compatible encoding</strong><small>Balanced output using local media APIs</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="shield" /><span><strong>{operation === "video-mute" ? "Remove audio track" : "Keep source audio"}</strong><small>No server upload required</small></span><AppIcon name="check" /></button></div>
-    </div>
-  );
-  if (tool.category === "image") return (
-    <div className="settings-stack reference-settings image-settings">
-      {["compress-image", "image-convert-jpg", "image-convert-webp", "gif-maker", "watermark", "collage", "blur-image", "pixelate-image", "grayscale-image", "sepia-image", "round-corners", "upscale-image"].includes(operation) ? <label className="range-setting studio-range"><span><strong>{operation === "compress-image" ? "Quality level" : "Output quality"}</strong><em>{quality}%</em></span><b>{quality}%</b><input type="range" min="10" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /><small><i>10%</i><i>25%</i><i>50%</i><i>75%</i><i>100%</i></small></label> : null}
-      {["resize-image", "crop-image", "social-resize", "passport", "favicon", "upscale-image"].includes(operation) ? <label className="input-setting"><span>Target dimension</span><div><input type="number" min="64" max="8000" value={width} onChange={(event) => setWidth(Number(event.target.value))} /><small>px</small></div></label> : null}
-      {operation === "watermark" ? <label className="input-setting"><span>Watermark text</span><input type="text" value={note} onChange={(event) => setNote(event.target.value)} /></label> : null}
-      {operation === "image-to-text" ? <><div className="studio-section-label">Recognition profile</div><div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="document-text-bold-duotone" /><span><strong>English document text</strong><small>Balanced accuracy for paragraphs and headings</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="magic" /><span><strong>Automatic page cleanup</strong><small>Improve contrast before recognition</small></span></button></div></> : null}
-      {operation === "remove-metadata" ? <><div className="studio-section-label">Privacy cleanup</div><div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="shield" /><span><strong>Remove private EXIF data</strong><small>Location, camera, author, and timestamps</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="gallery-wide-bold-duotone" /><span><strong>Keep visible image unchanged</strong><small>Only hidden metadata is removed</small></span></button></div></> : null}
-      {operation === "image-to-pdf" ? <><div className="studio-section-label">PDF page setup</div><div className="resolution-grid document-page-grid"><button className="selected" type="button"><strong>A4</strong><small>Fit each image</small><AppIcon name="check" /></button><button type="button"><strong>Letter</strong><small>US document</small></button><button type="button"><strong>Auto</strong><small>Match image</small></button></div></> : null}
-      {operation === "gif-maker" ? <label className="input-setting"><span>Frame duration</span><div><input type="number" min="80" max="2000" defaultValue="450" /><small>ms</small></div></label> : null}
-      {!["image-to-text", "remove-metadata", "image-to-pdf"].includes(operation) ? <><div className="studio-section-label">Output profile</div><div className="preset-grid"><button className="selected" type="button"><AppIcon name="gallery-wide-bold-duotone" /><span><strong>Keep original format</strong><small>Best compatibility</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="magic" /><span><strong>Web optimized</strong><small>Smaller, browser-ready output</small></span></button></div></> : null}
-      <div className="studio-advanced"><AppIcon name="settings" /><span>Advanced image options</span><AppIcon name="arrowDown" /></div>
-    </div>
-  );
-  if (tool.category === "pdf") return (
-    <div className="settings-stack reference-settings pdf-settings">
-      {operation === "pdf-optimize" ? <><div className="studio-section-label">Compression level</div><div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="minimize-square-3-bold-duotone" /><span><strong>Balanced compression</strong><small>Recommended quality and file size</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="magic" /><span><strong>Maximum compression</strong><small>Smallest practical PDF</small></span></button></div></> : null}
-      {["protect-pdf", "unlock-pdf", "annotate-pdf", "sign-pdf"].includes(operation) ? <label className="input-setting"><span>{["protect-pdf", "unlock-pdf"].includes(operation) ? "PDF password" : operation === "sign-pdf" ? "Typed signature" : "Annotation text"}</span><input type={["protect-pdf", "unlock-pdf"].includes(operation) ? "password" : "text"} minLength={["protect-pdf", "unlock-pdf"].includes(operation) ? 8 : undefined} value={note} onChange={(event) => setNote(event.target.value)} /></label> : null}
-      <div className="setting-choice active"><AppIcon name="documents-bold-duotone" /><span><strong>{operation === "merge-pdf" ? "Keep selected order" : "Preserve document layout"}</strong><small>Pages remain organized and readable</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="shield" /><span><strong>Zero-upload processing</strong><small>Private document workflow</small></span><AppIcon name="check" /></div><div className="studio-advanced"><AppIcon name="settings" /><span>Advanced PDF options</span><AppIcon name="arrowDown" /></div>
-    </div>
-  );
-  if (tool.category === "document") return (
-    <div className="settings-stack reference-settings document-settings">
-      {["table-to-csv", "csv-to-excel"].includes(operation) ? <><div className="studio-section-label">Table structure</div><div className="preset-grid"><button className="selected" type="button"><AppIcon name="check" /><span><strong>First row is headers</strong><small>Keep column names organized</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="slider" /><span><strong>Auto-detect delimiter</strong><small>CSV, TSV, and text tables</small></span></button></div></> : null}
-      {operation === "document-to-pdf" ? <><div className="studio-section-label">Page layout</div><div className="resolution-grid document-page-grid"><button className="selected" type="button"><strong>A4</strong><small>210 × 297 mm</small><AppIcon name="check" /></button><button type="button"><strong>Letter</strong><small>8.5 × 11 in</small></button><button type="button"><strong>Legal</strong><small>8.5 × 14 in</small></button></div></> : null}
-      {operation === "merge-text-docs" ? <div className="setting-choice active"><AppIcon name="files" /><span><strong>Merge in selected order</strong><small>Each source starts as a clear new section</small></span><AppIcon name="check" /></div> : null}
-      <div className="setting-choice active"><AppIcon name="documents-bold-duotone" /><span><strong>Preserve readable structure</strong><small>Headings, rows, and content stay organized</small></span><AppIcon name="check" /></div>
-      <div className="setting-choice"><AppIcon name="shield" /><span><strong>Local document processing</strong><small>No source file is uploaded</small></span><AppIcon name="check" /></div>
-    </div>
-  );
-  if (tool.category === "archive") return (
-    <div className="settings-stack reference-settings archive-settings">
-      <div className="studio-section-label">{operation === "zip-create" ? "Compression profile" : "Archive handling"}</div>
-      <div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="archive-bold-duotone" /><span><strong>{operation === "zip-create" ? "Balanced ZIP compression" : "Keep folder structure"}</strong><small>{operation === "zip-create" ? "Good size with fast local packaging" : "Show nested files exactly as stored"}</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="shield" /><span><strong>{operation === "zip-inspect" ? "Inspect without extracting" : "Safe local workflow"}</strong><small>Nothing is sent to a remote server</small></span></button></div>
-      <div className="setting-choice active"><AppIcon name="fileCheck" /><span><strong>{operation === "zip-extract" ? "Extract all compatible files" : operation === "zip-create" ? "Include every selected file" : "Build a readable inventory"}</strong><small>Review names and sizes before saving</small></span><AppIcon name="check" /></div>
-    </div>
-  );
-  return <div className="settings-stack reference-settings"><div className="setting-choice active"><AppIcon name="slider" /><span><strong>Recommended conversion</strong><small>Configured for a clear, usable result</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="shield" /><span><strong>Local processing</strong><small>Source files stay in this tab</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="fileCheck" /><span><strong>Downloadable output</strong><small>Review the result before saving</small></span><AppIcon name="check" /></div></div>;
+  if (tool.category === "audio") return <div className="settings-stack reference-settings audio-settings">
+    {operation === "audio-compress" ? <><label className="range-setting studio-range"><span><strong>Target audio bitrate</strong><em>Estimated size: -{Math.max(12, Math.round((1 - audioBitrate / 365) * 100))}%</em></span><b>{audioBitrate} kbps</b><input aria-label="Target audio bitrate" type="range" min="32" max="320" step="32" value={audioBitrate} onChange={(event) => setAudioBitrate(Number(event.target.value))} /><small><i>32 kbps</i><i>128 kbps</i><i>192 kbps</i><i>320 kbps</i></small></label><div className="studio-section-label">Encoding presets</div><div className="preset-grid"><button className={audioBitrate === 128 ? "selected" : ""} type="button" aria-pressed={audioBitrate === 128} onClick={() => setAudioBitrate(128)}><AppIcon name="music-notes-bold-duotone" /><span><strong>128 kbps</strong><small>High quality, smaller size</small></span>{audioBitrate === 128 ? <AppIcon name="check" /> : null}</button><button className={audioBitrate === 64 ? "selected" : ""} type="button" aria-pressed={audioBitrate === 64} onClick={() => setAudioBitrate(64)}><AppIcon name="music-notes-bold-duotone" /><span><strong>64 kbps</strong><small>Smaller size, lower quality</small></span>{audioBitrate === 64 ? <AppIcon name="check" /> : null}</button></div><SettingInfo icon="slider" title="PCM compression profile" text="The selected bitrate changes the exported WAV sample rate." active /></> : null}
+    {operation === "audio-convert" ? <><div className="studio-section-label">Output format</div><SettingInfo icon="music-notes-bold-duotone" title="WAV audio" text="Browser-native PCM output with the source channel layout." active /></> : null}
+    {["audio-trim", "audio-ringtone"].includes(operation) ? <><label className="input-setting"><span>Clip duration</span><div><input aria-label="Clip duration" type="number" min="1" max="120" value={operation === "audio-ringtone" ? Math.min(30, trimSeconds) : trimSeconds} onChange={(event) => setTrimSeconds(Number(event.target.value))} /><small>seconds</small></div></label><div className="time-pair"><span><small>Start time</small><strong>00:00.000</strong></span><span><small>End time</small><strong>00:{String(Math.min(59, trimSeconds)).padStart(2, "0")}.000</strong></span></div></> : null}
+    {operation === "audio-speed" ? <label className="range-setting studio-range"><span><strong>Playback speed</strong><em>{speed.toFixed(2)}×</em></span><input aria-label="Audio playback speed" type="range" min="0.5" max="2" step="0.05" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} /></label> : null}
+    {operation === "audio-volume" ? <label className="range-setting studio-range"><span><strong>Output volume</strong><em>{volume.toFixed(1)}×</em></span><input aria-label="Output audio volume" type="range" min="0.1" max="3" step="0.1" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label> : null}
+    {["audio-reverse", "audio-fade"].includes(operation) ? <SettingInfo icon={operation === "audio-reverse" ? "restart" : "magic"} title={operation === "audio-reverse" ? "Reverse full track" : "Smooth two-sided fade"} text={operation === "audio-reverse" ? "The complete decoded track is rendered backwards." : "Fade-in and fade-out are applied to the exported audio."} active /> : null}
+    <AdvancedOptions label="Audio processing details" text="The browser decodes the source, applies the selected setting, and creates a real WAV result without uploading the file." />
+  </div>;
+
+  if (tool.category === "video") return <div className="settings-stack reference-settings video-settings">
+    {["video-compress", "video-convert"].includes(operation) ? <label className="range-setting studio-range"><span><strong>{operation === "video-compress" ? "Target quality" : "Output quality"}</strong><em>{quality}%</em></span><b>{quality}%</b><input aria-label="Video output quality" type="range" min="20" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /></label> : null}
+    {["video-trim", "video-to-gif"].includes(operation) ? <label className="input-setting"><span>Output duration</span><div><input aria-label="Video output duration" type="number" min="1" max="120" value={trimSeconds} onChange={(event) => setTrimSeconds(Number(event.target.value))} /><small>seconds</small></div></label> : null}
+    {operation === "video-speed" ? <label className="range-setting studio-range"><span><strong>Playback speed</strong><em>{speed.toFixed(2)}×</em></span><input aria-label="Video playback speed" type="range" min="0.5" max="2" step="0.05" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} /></label> : null}
+    <SettingInfo icon="video-frame-play-horizontal-bold-duotone" title="Source resolution preserved" text="The browser records a compatible WebM output at the source dimensions." active />
+    <SettingInfo icon="shield" title={operation === "video-mute" ? "Audio track removed" : "Source audio retained when supported"} text="The export uses local browser media APIs." />
+    <AdvancedOptions label="Video export details" text="Export availability depends on the codecs supported by this browser. Unsupported formats return a clear error instead of a fake file." />
+  </div>;
+
+  if (tool.category === "image") return <div className="settings-stack reference-settings image-settings">
+    {["compress-image", "image-convert-jpg", "image-convert-webp", "gif-maker", "watermark", "collage", "blur-image", "pixelate-image", "grayscale-image", "sepia-image", "round-corners", "upscale-image"].includes(operation) ? <label className="range-setting studio-range"><span><strong>{operation === "compress-image" ? "Quality level" : "Output quality"}</strong><em>{quality}%</em></span><b>{quality}%</b><input aria-label="Image output quality" type="range" min="10" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /><small><i>10%</i><i>25%</i><i>50%</i><i>75%</i><i>100%</i></small></label> : null}
+    {["resize-image", "crop-image", "social-resize", "passport", "favicon", "upscale-image"].includes(operation) ? <label className="input-setting"><span>Target dimension</span><div><input aria-label="Target image dimension" type="number" min="64" max="8000" value={width} onChange={(event) => setWidth(Number(event.target.value))} /><small>px</small></div></label> : null}
+    {operation === "watermark" ? <label className="input-setting"><span>Watermark text</span><input aria-label="Watermark text" type="text" value={note} onChange={(event) => setNote(event.target.value)} /></label> : null}
+    {operation === "gif-maker" ? <label className="input-setting"><span>Frame duration</span><div><input aria-label="GIF frame duration" type="number" min="80" max="2000" value={frameDuration} onChange={(event) => setFrameDuration(Number(event.target.value))} /><small>ms</small></div></label> : null}
+    {operation === "image-to-text" ? <><SettingInfo icon="document-text-bold-duotone" title="English document recognition" text="OCR analyzes paragraphs and headings locally." active /><SettingInfo icon="magic" title="Automatic page cleanup" text="The recognizer improves contrast before reading text." /></> : null}
+    {operation === "remove-metadata" ? <><SettingInfo icon="shield" title="Private EXIF fields removed" text="Location, camera, author, and timestamp metadata are stripped." active /><SettingInfo icon="gallery-wide-bold-duotone" title="Visible pixels preserved" text="Only hidden metadata is removed from the exported image." /></> : null}
+    {operation === "image-to-pdf" ? <SettingInfo icon="documents-bold-duotone" title="Automatic page fitting" text="Each image gets a correctly sized PDF page without cropping." active /> : null}
+    {!["image-to-text", "remove-metadata", "image-to-pdf"].includes(operation) ? <SettingInfo icon="gallery-wide-bold-duotone" title="Operation-specific output" text="The selected tool controls the real output format and dimensions." active /> : null}
+    <AdvancedOptions label="Image processing details" text="Canvas and browser image APIs render the preview and create the downloadable result using the settings above." />
+  </div>;
+
+  if (tool.category === "pdf") return <div className="settings-stack reference-settings pdf-settings">
+    {operation === "pdf-optimize" ? <SettingInfo icon="minimize-square-3-bold-duotone" title="Object-stream optimization" text="The PDF is rebuilt with compressed object streams for a smaller clean copy." active /> : null}
+    {["protect-pdf", "unlock-pdf", "annotate-pdf", "sign-pdf"].includes(operation) ? <label className="input-setting"><span>{["protect-pdf", "unlock-pdf"].includes(operation) ? "PDF password" : operation === "sign-pdf" ? "Typed signature" : "Annotation text"}</span><input aria-label={["protect-pdf", "unlock-pdf"].includes(operation) ? "PDF password" : operation === "sign-pdf" ? "Typed signature" : "Annotation text"} type={["protect-pdf", "unlock-pdf"].includes(operation) ? "password" : "text"} minLength={["protect-pdf", "unlock-pdf"].includes(operation) ? 8 : undefined} value={note} onChange={(event) => setNote(event.target.value)} /></label> : null}
+    <SettingInfo icon="documents-bold-duotone" title={operation === "merge-pdf" ? "Selected order preserved" : "Document layout preserved"} text="Pages remain organized and readable in the exported result." active />
+    <SettingInfo icon="shield" title="Zero-upload processing" text="The PDF workflow runs in this browser tab." />
+    <AdvancedOptions label="PDF processing details" text="PDF pages are parsed and rebuilt locally. Password tools use AES-256 where supported, and invalid files return a clear error." />
+  </div>;
+
+  if (tool.category === "document") return <div className="settings-stack reference-settings document-settings">
+    {["table-to-csv", "csv-to-excel"].includes(operation) ? <SettingInfo icon="slider" title="Automatic table detection" text="Headers and CSV, TSV, or text delimiters are detected from the source." active /> : null}
+    {operation === "document-to-pdf" ? <SettingInfo icon="documents-bold-duotone" title="A4 page layout" text="Content wraps across real A4 PDF pages with readable margins." active /> : null}
+    {operation === "merge-text-docs" ? <SettingInfo icon="files" title="Selected order preserved" text="Each source starts as a clear new section." active /> : null}
+    <SettingInfo icon="documents-bold-duotone" title="Readable structure preserved" text="Headings, rows, and content remain organized." active />
+    <SettingInfo icon="shield" title="Local document processing" text="No source document is uploaded." />
+  </div>;
+
+  if (tool.category === "archive") return <div className="settings-stack reference-settings archive-settings">
+    <div className="studio-section-label">{operation === "zip-create" ? "Compression profile" : "Archive handling"}</div>
+    <SettingInfo icon="archive-bold-duotone" title={operation === "zip-create" ? "Balanced ZIP compression" : "Folder structure preserved"} text={operation === "zip-create" ? "Good size with fast local packaging." : "Nested files remain exactly as stored."} active />
+    <SettingInfo icon="fileCheck" title={operation === "zip-extract" ? "Extract every compatible file" : operation === "zip-create" ? "Include every selected file" : "Build a readable inventory"} text="Review names and sizes before saving." />
+  </div>;
+
+  return <div className="settings-stack reference-settings"><SettingInfo icon="slider" title="Recommended conversion" text="Configured for a clear, usable result." active /><SettingInfo icon="shield" title="Local processing" text="Source files stay in this tab." /><SettingInfo icon="fileCheck" title="Downloadable output" text="Review the result before saving." /></div>;
 }
 
 const waveformHeights = Array.from({ length: 112 }, (_, index) => 18 + Math.abs(Math.sin(index * 1.71) * 42) + Math.abs(Math.cos(index * .47) * 26));

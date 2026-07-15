@@ -74,6 +74,12 @@ add-circle-bold-duotone
 file-bold-duotone
 list-check-bold-duotone
 plain-2-bold-duotone
+smartphone-2-bold-duotone
+upload-square-bold-duotone
+download-square-bold-duotone
+settings-bold-duotone
+trash-bin-2-bold-duotone
+round-alt-arrow-right-bold-duotone
 `.trim().split(/\s+/);
 
 const missing = names.filter((name) => !collection.icons[name]);

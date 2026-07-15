@@ -39,11 +39,9 @@ export function MotionCard({ children, className, style, delay = 0 }: { children
 
 export function MotionState({ children, stateKey, className }: { children: ReactNode; stateKey: string; className?: string }) {
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={stateKey} className={className} initial={{ opacity: 0, scale: 0.985, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.99, y: -6 }} transition={{ duration: 0.28, ease }}>
-        {children}
-      </motion.div>
-    </AnimatePresence>
+    <motion.div key={stateKey} className={className} initial={{ opacity: 0, scale: 0.985, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.28, ease }}>
+      {children}
+    </motion.div>
   );
 }
 

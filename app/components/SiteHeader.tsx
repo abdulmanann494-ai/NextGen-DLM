@@ -79,7 +79,7 @@ export function SiteHeader() {
 
         <div className="header-actions">
           <span className="privacy-pill"><AppIcon name="shield" size={18} /> <span><strong>100% Private</strong><small>No files stored</small></span></span>
-          <button className="icon-button" type="button" aria-label="Theme follows your system"><AppIcon name="moon" size={19} /></button>
+          <span className="icon-button theme-status" title="Theme follows your device" aria-label="Theme follows your device"><AppIcon name="moon" size={19} /></span>
           <button className="mobile-menu-button" type="button" aria-label="Toggle navigation" onClick={() => setMobileOpen((open) => !open)}>
             {mobileOpen ? <AppIcon name="close" /> : <AppIcon name="menu" />}
           </button>

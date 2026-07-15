@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, stat } from "node:fs/promises";
+import { readFile, readdir, stat } from "node:fs/promises";
 import test from "node:test";
 
 const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -123,9 +123,11 @@ test("public media and social link backends validate and create usable results",
 });
 
 test("uses bundled Iconify icons, Inter Tight, Motion, and original artwork", async () => {
-  const [packageJson, iconData, layout, artwork] = await Promise.all([
+  const [packageJson, iconData, appIcon, categoryBrowser, layout, artwork] = await Promise.all([
     readFile(new URL("../package.json", import.meta.url), "utf8"),
     readFile(new URL("../app/data/iconify-icons.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/AppIcon.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/CategoryPageClient.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
     stat(new URL("../public/tool-universe.png", import.meta.url)),
   ]);
@@ -133,8 +135,35 @@ test("uses bundled Iconify icons, Inter Tight, Motion, and original artwork", as
   assert.match(packageJson, /"motion"/);
   assert.doesNotMatch(packageJson, /lucide-react/);
   assert.match(iconData, /solarIcons/);
+  assert.match(iconData, /smartphone-2-bold-duotone/);
+  assert.match(appIcon, /upload-square-bold-duotone/);
+  assert.match(appIcon, /download-square-bold-duotone/);
+  assert.doesNotMatch(appIcon, /upload-minimalistic-bold-duotone|download-minimalistic-bold-duotone/);
+  assert.match(appIcon, /data-icon-name/);
+  assert.match(categoryBrowser, /onChange=.*setQuery/);
   assert.match(layout, /inter-tight/);
   assert.ok(artwork.size > 100_000, "generated visual artwork is unexpectedly small or missing");
+});
+
+test("blog search submits a real query and renders a useful empty result", async () => {
+  const response = await request("/blog?q=definitely-no-such-guide", { headers: { accept: "text/html" } });
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /No matching guides/);
+  assert.match(html, /Clear search/);
+});
+
+test("every native button is connected to an action or explicitly disabled", async () => {
+  const appRoot = new URL("../app/", import.meta.url);
+  const files = (await readdir(appRoot, { recursive: true })).filter((name) => name.endsWith(".tsx"));
+  const disconnected = [];
+  for (const name of files) {
+    const source = await readFile(new URL(name.replaceAll("\\", "/"), appRoot), "utf8");
+    for (const match of source.matchAll(/<button\b[^>]*>/gs)) {
+      if (!/onClick=|type="submit"|disabled/.test(match[0])) disconnected.push(`${name}: ${match[0].replace(/\s+/g, " ")}`);
+    }
+  }
+  assert.deepEqual(disconnected, []);
 });
 
 test("contact API validates input and returns a reference", async () => {

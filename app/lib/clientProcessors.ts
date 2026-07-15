@@ -26,6 +26,7 @@ export type ProcessOptions = {
   trimSeconds?: number;
   note?: string;
   volume?: number;
+  frameDuration?: number;
 };
 
 function baseName(name: string) {
@@ -95,7 +96,7 @@ async function encodeGifFromBitmaps(bitmaps: ImageBitmap[], fileName: string, de
 
 async function drawImageResult(files: File[], operation: string, options: ProcessOptions): Promise<ProcessResult> {
   const bitmaps = await Promise.all(files.map(loadBitmap));
-  if (operation === "gif-maker") return encodeGifFromBitmaps(bitmaps, `${baseName(files[0].name)}-animated.gif`);
+  if (operation === "gif-maker") return encodeGifFromBitmaps(bitmaps, `${baseName(files[0].name)}-animated.gif`, Math.min(2000, Math.max(80, options.frameDuration ?? 450)));
   const source = bitmaps[0];
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
