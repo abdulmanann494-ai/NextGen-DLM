@@ -24,6 +24,10 @@ qr-code-bold-duotone
 palette-bold-duotone
 key-square-2-bold-duotone
 clock-circle-bold-duotone
+calendar-bold-duotone
+play-circle-bold-duotone
+pause-circle-bold-duotone
+volume-loud-bold-duotone
 bill-list-bold-duotone
 chat-round-dots-bold-duotone
 link-circle-bold-duotone

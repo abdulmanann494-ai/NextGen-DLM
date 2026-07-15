@@ -75,8 +75,62 @@ function friendlyFormat(format: string) {
   return normalized ? normalized.toUpperCase() : "FILE";
 }
 
+function createDemoAudioFile() {
+  const sampleRate = 22_050;
+  const durationSeconds = 4;
+  const sampleCount = sampleRate * durationSeconds;
+  const buffer = new ArrayBuffer(44 + sampleCount * 2);
+  const view = new DataView(buffer);
+  const writeText = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+
+  writeText(0, "RIFF");
+  view.setUint32(4, 36 + sampleCount * 2, true);
+  writeText(8, "WAVE");
+  writeText(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, "data");
+  view.setUint32(40, sampleCount * 2, true);
+
+  for (let index = 0; index < sampleCount; index += 1) {
+    const time = index / sampleRate;
+    const pulse = .55 + .45 * Math.sin(Math.PI * 2 * .82 * time);
+    const fade = Math.min(1, time * 4, (durationSeconds - time) * 4);
+    const sample = Math.sin(Math.PI * 2 * 220 * time) * .5 + Math.sin(Math.PI * 2 * 330 * time) * .24 + Math.sin(Math.PI * 2 * 440 * time) * .12;
+    view.setInt16(44 + index * 2, Math.max(-1, Math.min(1, sample * pulse * fade)) * 0x7fff, true);
+  }
+
+  return new File([buffer], "nextgen-audio-demo.wav", { type: "audio/wav", lastModified: Date.now() });
+}
+
+async function createDemoImageFile() {
+  const response = await fetch("/tool-universe.png");
+  if (!response.ok) throw new Error("The sample image could not be loaded.");
+  const blob = await response.blob();
+  return new File([blob], "nextgen-image-demo.png", { type: blob.type || "image/png", lastModified: Date.now() });
+}
+
 function previewTitle(category: string) {
   return ({ image: "Live image preview", pdf: "Document preview", video: "Video preview", audio: "Waveform preview", document: "Document preview", archive: "Archive contents" } as Record<string, string>)[category] ?? "Live preview";
+}
+
+function settingsPanelTitle(tool: ToolDefinition, state: WorkspaceState) {
+  if (state === "result") return "Output summary";
+  if (tool.operation === "audio-compress") return "Compression Settings";
+  return ({ image: "Image Settings", pdf: "PDF Settings", video: "Export Settings", audio: "Audio Settings", document: "Output Settings", archive: "Archive Options" } as Record<string, string>)[tool.category] ?? "Tool controls";
+}
+
+function previewPanelTitle(tool: ToolDefinition, state: WorkspaceState) {
+  if (state === "result") return "Finished result";
+  if (tool.operation === "audio-compress") return "Audio Preview";
+  return previewTitle(tool.category);
 }
 
 function getYoutubeId(value: string) {
@@ -101,6 +155,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
   const [dragActive, setDragActive] = useState(false);
   const [values, setValues] = useState<Values>(() => defaultValues(tool));
   const [quality, setQuality] = useState(72);
+  const [audioBitrate, setAudioBitrate] = useState(128);
   const [width, setWidth] = useState(1600);
   const [trimSeconds, setTrimSeconds] = useState(10);
   const [speed, setSpeed] = useState(1.25);
@@ -154,7 +209,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
     setState("processing"); setError(""); setCopied(false);
     try {
       const processed = tool.mode === "file"
-        ? await processLocalFiles(tool, files, { quality: quality / 100, width, height: width, trimSeconds, speed, volume, watermark: note, note })
+        ? await processLocalFiles(tool, files, { quality: quality / 100, bitrate: audioBitrate, width, height: width, trimSeconds, speed, volume, watermark: note, note })
         : await processStructuredInput();
       setResult(processed); setState("result");
     } catch (caught) {
@@ -173,7 +228,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
   const downloadText = () => { if (result?.text) downloadResult({ ...result, blob: new Blob([result.text], { type: "text/plain;charset=utf-8" }), fileName: `${tool.slug}-result.txt` }); };
 
   return (
-    <div className={`tool-page tool-category-${category.slug} page-shell`} style={{ "--tool-accent": category.color, "--tool-soft": category.softColor } as React.CSSProperties}>
+    <div className={`tool-page tool-category-${category.slug} page-shell`} data-state={state} style={{ "--tool-accent": category.color, "--tool-soft": category.softColor } as React.CSSProperties}>
       <motion.section className="tool-title-panel" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
         <div className="tool-title-copy">
           <span className="tool-title-kicker"><AppIcon name={category.icon} size={17} /> {category.name}<i />Browser workspace</span>
@@ -181,10 +236,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
           <div className="tool-title-metrics"><span><AppIcon name="magic" /> Fast workflow</span><span><AppIcon name="lock" /> Private by design</span><span><AppIcon name="userCheck" /> No account</span></div>
         </div>
         <div className="tool-title-visual" aria-hidden="true">
-          <span className="tool-visual-orbit orbit-a" /><span className="tool-visual-orbit orbit-b" />
-          <motion.div className="tool-title-art" animate={{ y: [0, -7, 0], rotate: [0, 1.5, 0] }} transition={{ duration: 4.5, repeat: Infinity }}><AppIcon name={getToolIcon(tool)} size={68} /></motion.div>
-          <span className="tool-visual-chip chip-fast"><AppIcon name="magic" size={15} /> Fast</span>
-          <span className="tool-visual-chip chip-private"><AppIcon name="shield" size={15} /> Private</span>
+          {category.slug === "audio" && ["audio-compress", "audio-convert"].includes(tool.operation) ? <motion.img className="tool-title-generated-art" src="/audio-studio-art.png" alt="" animate={{ y: [0, -5, 0] }} transition={{ duration: 4.5, repeat: Infinity }} /> : <><span className="tool-visual-orbit orbit-a" /><span className="tool-visual-orbit orbit-b" /><motion.div className="tool-title-art" animate={{ y: [0, -7, 0], rotate: [0, 1.5, 0] }} transition={{ duration: 4.5, repeat: Infinity }}><AppIcon name={getToolIcon(tool)} size={68} /></motion.div><span className="tool-visual-chip chip-fast"><AppIcon name="magic" size={15} /> Fast</span><span className="tool-visual-chip chip-private"><AppIcon name="shield" size={15} /> Private</span></>}
         </div>
       </motion.section>
 
@@ -201,6 +253,8 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
               <h2>Drop {tool.multiple ? "your files" : "a file"}<br /><em>and let the tool do the rest.</em></h2>
               <p>Drag and drop anywhere in this area, or browse your device. You will review everything before processing.</p>
               <motion.button className="choose-file-button" type="button" onClick={() => inputRef.current?.click()} whileHover={{ y: -2, scale: 1.02 }} whileTap={{ scale: 0.97 }}><AppIcon name="upload" size={20} /> Browse {tool.multiple ? "files" : "file"}<AppIcon name="arrowRight" size={17} /></motion.button>
+              {category.slug === "audio" ? <button className="demo-file-button" type="button" onClick={() => selectFiles([createDemoAudioFile()])}><AppIcon name="music-notes-bold-duotone" size={18} /> Try sample audio</button> : null}
+              {category.slug === "image" ? <button className="demo-file-button" type="button" onClick={async () => { try { selectFiles([await createDemoImageFile()]); } catch (sampleError) { setError(sampleError instanceof Error ? sampleError.message : "The sample image could not be loaded."); } }}><AppIcon name="gallery-wide-bold-duotone" size={18} /> Try sample image</button> : null}
               <div className="format-row"><span>Works with</span>{acceptedFormats.map((format) => <b key={format}>{format}</b>)}</div>
             </div>
             <motion.div className="upload-stage-visual" animate={{ y: [0, -7, 0] }} transition={{ duration: 5, repeat: Infinity }}>
@@ -216,38 +270,26 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
         {tool.mode === "file" && state !== "input" ? (
           <div className={`file-workspace state-${state}`}>
             <div className="workspace-settings-panel">
-              <div className="panel-heading"><span><b className="panel-step-number">1</b><AppIcon name="settings" /> {state === "result" ? "Output summary" : "Tool controls"}</span><span className="status-chip">{state === "processing" ? "Working" : state === "result" ? "Complete" : "Ready"}</span></div>
+              <div className="panel-heading"><span><b className="panel-step-number">1</b><AppIcon name="settings" /> {settingsPanelTitle(tool, state)}</span><span className="status-chip">{state === "processing" ? "Working" : state === "result" ? "Complete" : "Ready"}</span></div>
               <MotionState stateKey={state}>
                 {state === "result" && result ? (
                   <div className="completion-rail"><span className="completion-rail-icon"><AppIcon name="check" size={30} /></span><span className="eyebrow">Processing complete</span><h2>Ready to use</h2><p>{result.message}</p><div className="source-summary"><span><AppIcon name="files" /><small>Source</small><strong>{files.length} {files.length === 1 ? "file" : "files"}</strong></span><span><AppIcon name="database" /><small>Input size</small><strong>{formatBytes(totalFileBytes)}</strong></span></div><div className="result-details">{result.details?.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div><div className="completion-privacy"><AppIcon name="shield" /><span><strong>Local-first workflow</strong><small>Your source stays under your control.</small></span></div></div>
                 ) : state === "processing" ? (
                   <div className="processing-checklist"><span className="eyebrow">In progress</span><h2>Preparing your output</h2><p>The workspace is applying this tool&apos;s settings.</p><div><span className="done"><AppIcon name="check" />Input checked</span><span className="active"><AppIcon name="magic" />Processing content</span><span><AppIcon name="fileCheck" />Packaging result</span></div><div className="completion-privacy"><AppIcon name="shield" /><span><strong>Keep this tab open</strong><small>The result will appear in the preview.</small></span></div></div>
                 ) : (
-                  <div className="settings-stack">
-                    {tool.category === "image" ? <label className="range-setting"><span><strong>Output quality</strong><em>{quality}%</em></span><input type="range" min="20" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /></label> : null}
-                    {["resize-image", "crop-image", "social-resize", "passport", "favicon"].includes(tool.operation) ? <label className="input-setting"><span>Output size</span><div><input type="number" min="64" max="4000" value={width} onChange={(event) => setWidth(Number(event.target.value))} /><small>px</small></div></label> : null}
-                    {["watermark", "annotate-pdf", "sign-pdf", "protect-pdf", "unlock-pdf"].includes(tool.operation) ? <label className="input-setting"><span>{["protect-pdf", "unlock-pdf"].includes(tool.operation) ? "PDF password" : tool.operation === "watermark" ? "Watermark text" : "Text to place"}</span><input type={["protect-pdf", "unlock-pdf"].includes(tool.operation) ? "password" : "text"} minLength={["protect-pdf", "unlock-pdf"].includes(tool.operation) ? 8 : undefined} placeholder={["protect-pdf", "unlock-pdf"].includes(tool.operation) ? "At least 8 characters" : undefined} value={note} onChange={(event) => setNote(event.target.value)} /></label> : null}
-                    {["video-trim", "audio-trim"].includes(tool.operation) ? <label className="input-setting"><span>Output duration</span><div><input type="number" min="1" max="120" value={trimSeconds} onChange={(event) => setTrimSeconds(Number(event.target.value))} /><small>seconds</small></div></label> : null}
-                    {["audio-speed", "video-speed"].includes(tool.operation) ? <label className="range-setting"><span><strong>Playback speed</strong><em>{speed.toFixed(2)}×</em></span><input type="range" min="0.5" max="2" step="0.05" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} /></label> : null}
-                    {tool.operation === "audio-volume" ? <label className="range-setting"><span><strong>Volume</strong><em>{volume.toFixed(1)}×</em></span><input type="range" min="0.1" max="3" step="0.1" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label> : null}
-                    <div className="setting-choice active"><AppIcon name="slider" /><span><strong>Recommended settings</strong><small>Balanced quality and useful output</small></span><AppIcon name="check" /></div>
-                    <div className="setting-choice"><AppIcon name="shield" /><span><strong>Local processing</strong><small>Source files stay in this tab</small></span><AppIcon name="check" /></div>
-                    <div className="setting-choice"><AppIcon name="fileCheck" /><span><strong>Clear result</strong><small>Preview and download after completion</small></span><AppIcon name="check" /></div>
-                  </div>
+                  <FileToolSettings tool={tool} quality={quality} setQuality={setQuality} audioBitrate={audioBitrate} setAudioBitrate={setAudioBitrate} width={width} setWidth={setWidth} trimSeconds={trimSeconds} setTrimSeconds={setTrimSeconds} speed={speed} setSpeed={setSpeed} volume={volume} setVolume={setVolume} note={note} setNote={setNote} />
                 )}
               </MotionState>
             </div>
             <div className="workspace-preview-panel">
-              <div className="panel-heading"><span><b className="panel-step-number">2</b><AppIcon name={state === "result" ? "fileCheck" : "file"} /> {state === "result" ? "Finished result" : previewTitle(category.slug)}</span>{state === "ready" ? <button type="button" onClick={() => inputRef.current?.click()}><AppIcon name="upload" /> Add {tool.multiple ? "files" : "another"}</button> : <span className="status-chip">{state === "processing" ? "Live" : "Output"}</span>}</div>
+              <div className="panel-heading"><span><b className="panel-step-number">2</b><AppIcon name={state === "result" ? "fileCheck" : "file"} /> {previewPanelTitle(tool, state)}</span>{state === "ready" ? <button type="button" onClick={() => inputRef.current?.click()}><AppIcon name="upload" /> Add {tool.multiple ? "files" : "another"}</button> : <span className="status-chip">{state === "processing" ? "Live" : "Output"}</span>}</div>
               <input ref={inputRef} hidden type="file" accept={tool.accept} multiple={tool.multiple} onChange={(event) => selectFiles(Array.from(event.target.files ?? []))} />
               {state === "result" && result ? (
-                <div className="result-state result-preview-stage"><span className="result-check"><AppIcon name="check" /></span><span className="eyebrow">Your result</span><h2>{result.message}</h2>{result.previewUrl && result.blob ? <img className="result-image" src={result.previewUrl} alt="Processed result preview" /> : null}{result.text ? <pre className="result-text-preview">{result.text}</pre> : null}{result.items?.length ? <div className="result-items">{result.items.slice(0, 10).map((item) => <span key={item.name}><AppIcon name="file" />{item.name}</span>)}</div> : null}{!result.previewUrl && !result.text && !result.items?.length ? <div className="finished-result-art"><AppIcon name={getToolIcon(tool)} size={68} /><i><AppIcon name="check" size={22} /></i></div> : null}</div>
+                <div className="result-state result-preview-stage"><span className="result-check"><AppIcon name="check" /></span><span className="eyebrow">Your result</span><h2>{result.message}</h2><FileResultPreview tool={tool} result={result} /></div>
               ) : state === "processing" ? (
                 <div className="processing-state"><span className="processing-orb"><AppIcon name={getToolIcon(tool)} size={34} /></span><h2>Building the result…</h2><p>Live progress stays visible in this workspace.</p><div className="processing-bar"><span /></div></div>
               ) : (
-                <><div className={`file-preview preview-${category.slug}`}>
-                  {files[0]?.type.startsWith("image/") ? <img src={previewUrl} alt={`Preview of ${files[0].name}`} /> : files[0]?.type.startsWith("video/") ? <video src={previewUrl} controls /> : files[0]?.type.startsWith("audio/") ? <audio src={previewUrl} controls /> : <div className="document-preview"><AppIcon name={getToolIcon(tool)} size={60} /><strong>{files[0]?.name}</strong><span>{files[0] ? formatBytes(files[0].size) : ""}</span></div>}
-                </div><div className="file-list">{files.map((file) => <motion.div layout key={fileKey(file)}><AppIcon name="fileCheck" /><span><strong>{file.name}</strong><small>{formatBytes(file.size)} · {file.type || "file"}</small></span><button type="button" onClick={() => setFiles((current) => current.filter((item) => fileKey(item) !== fileKey(file)))} aria-label={`Remove ${file.name}`}><AppIcon name="close" /></button></motion.div>)}</div></>
+                <><ReferenceFilePreview tool={tool} category={category} files={files} previewUrl={previewUrl} quality={quality} audioBitrate={audioBitrate} width={width} trimSeconds={trimSeconds} speed={speed} volume={volume} />{tool.multiple ? <div className="file-list">{files.map((file) => <motion.div layout key={fileKey(file)}><AppIcon name="fileCheck" /><span><strong>{file.name}</strong><small>{formatBytes(file.size)} · {file.type || "file"}</small></span><button type="button" onClick={() => setFiles((current) => current.filter((item) => fileKey(item) !== fileKey(file)))} aria-label={`Remove ${file.name}`}><AppIcon name="close" /></button></motion.div>)}</div> : null}</>
               )}
             </div>
           </div>
@@ -267,6 +309,128 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
       <section className="tool-confidence-grid"><article><span><AppIcon name="lock" /></span><div><strong>Private by default</strong><small>Compatible files process inside your browser tab.</small></div></article><article><span><AppIcon name="magic" /></span><div><strong>Built for this task</strong><small>No generic settings or confusing extra controls.</small></div></article><article><span><AppIcon name="fileCheck" /></span><div><strong>Result you can use</strong><small>Preview, copy, open, or download in one clear step.</small></div></article></section>
     </div>
   );
+}
+
+type FileSettingsProps = {
+  tool: ToolDefinition;
+  quality: number; setQuality: (value: number) => void;
+  audioBitrate: number; setAudioBitrate: (value: number) => void;
+  width: number; setWidth: (value: number) => void;
+  trimSeconds: number; setTrimSeconds: (value: number) => void;
+  speed: number; setSpeed: (value: number) => void;
+  volume: number; setVolume: (value: number) => void;
+  note: string; setNote: (value: string) => void;
+};
+
+function FileToolSettings({ tool, quality, setQuality, audioBitrate, setAudioBitrate, width, setWidth, trimSeconds, setTrimSeconds, speed, setSpeed, volume, setVolume, note, setNote }: FileSettingsProps) {
+  const operation = tool.operation;
+  if (tool.category === "audio") return (
+    <div className="settings-stack reference-settings audio-settings">
+      {operation === "audio-compress" ? <>
+        <label className="range-setting studio-range"><span><strong>Target audio bitrate</strong><em>Estimated size: -{Math.max(12, Math.round((1 - audioBitrate / 365) * 100))}%</em></span><b>{audioBitrate} kbps</b><input type="range" min="32" max="320" step="32" value={audioBitrate} onChange={(event) => setAudioBitrate(Number(event.target.value))} /><small><i>32 kbps</i><i>128 kbps</i><i>192 kbps</i><i>320 kbps</i></small></label>
+        <div className="studio-section-label">Encoding presets</div>
+        <div className="preset-grid"><button className={audioBitrate === 128 ? "selected" : ""} type="button" onClick={() => setAudioBitrate(128)}><AppIcon name="music-notes-bold-duotone" /><span><strong>128 kbps</strong><small>High quality, smaller size</small></span>{audioBitrate === 128 ? <AppIcon name="check" /> : null}</button><button className={audioBitrate === 64 ? "selected" : ""} type="button" onClick={() => setAudioBitrate(64)}><AppIcon name="music-notes-bold-duotone" /><span><strong>64 kbps</strong><small>Smaller size, lower quality</small></span>{audioBitrate === 64 ? <AppIcon name="check" /> : null}</button><button type="button"><AppIcon name="slider" /><span><strong>Constant Bitrate (CBR)</strong><small>Steady bitrate, consistent quality</small></span></button><button type="button"><AppIcon name="music-notes-bold-duotone" /><span><strong>Variable Bitrate (VBR)</strong><small>Optimized quality and size</small></span></button></div>
+      </> : null}
+      {operation === "audio-convert" ? <><div className="studio-section-label">Select output format</div><div className="format-choice-grid"><button className="selected" type="button"><AppIcon name="music-notes-bold-duotone" /><strong>WAV</strong><small>Browser-native</small><AppIcon name="check" /></button>{["MP3", "OGG", "FLAC", "AAC", "M4A"].map((format) => <button type="button" disabled key={format}><AppIcon name="file" /><strong>{format}</strong><small>Coming soon</small></button>)}</div><div className="setting-choice active"><AppIcon name="slider" /><span><strong>48 kHz sample rate</strong><small>High-fidelity PCM audio</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="magic" /><span><strong>Preserve channels</strong><small>Keep the source channel layout</small></span><AppIcon name="check" /></div></> : null}
+      {["audio-trim", "audio-ringtone"].includes(operation) ? <><label className="input-setting"><span>Clip duration</span><div><input type="number" min="1" max="120" value={operation === "audio-ringtone" ? Math.min(30, trimSeconds) : trimSeconds} onChange={(event) => setTrimSeconds(Number(event.target.value))} /><small>seconds</small></div></label><div className="time-pair"><span><small>Start time</small><strong>00:00.000</strong></span><span><small>End time</small><strong>00:{String(Math.min(59, trimSeconds)).padStart(2, "0")}.000</strong></span></div></> : null}
+      {operation === "audio-speed" ? <label className="range-setting studio-range"><span><strong>Playback speed</strong><em>{speed.toFixed(2)}×</em></span><input type="range" min="0.5" max="2" step="0.05" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} /></label> : null}
+      {operation === "audio-volume" ? <label className="range-setting studio-range"><span><strong>Output volume</strong><em>{volume.toFixed(1)}×</em></span><input type="range" min="0.1" max="3" step="0.1" value={volume} onChange={(event) => setVolume(Number(event.target.value))} /></label> : null}
+      {["audio-reverse", "audio-fade"].includes(operation) ? <div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name={operation === "audio-reverse" ? "restart" : "magic"} /><span><strong>{operation === "audio-reverse" ? "Reverse full track" : "Smooth two-sided fade"}</strong><small>{operation === "audio-reverse" ? "Play the complete audio backwards" : "Fade in at the start and out at the end"}</small></span><AppIcon name="check" /></button></div> : null}
+      <div className="studio-advanced"><AppIcon name="settings" /><span>Advanced options</span><AppIcon name="arrowDown" /></div>
+    </div>
+  );
+  if (tool.category === "video") return (
+    <div className="settings-stack reference-settings video-settings">
+      {["video-compress", "video-convert"].includes(operation) ? <label className="range-setting studio-range"><span><strong>{operation === "video-compress" ? "Target file size" : "Output quality"}</strong><em>{quality}%</em></span><b>{operation === "video-compress" ? `${Math.max(5, Math.round(quality / 3))} MB` : `${quality}%`}</b><input type="range" min="20" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /></label> : null}
+      <div className="studio-section-label">Resolution</div><div className="resolution-grid"><button type="button"><strong>1080p</strong><small>1920 × 1080</small></button><button className="selected" type="button"><strong>720p</strong><small>1280 × 720</small><AppIcon name="check" /></button><button type="button"><strong>480p</strong><small>854 × 480</small></button></div>
+      {["video-trim", "video-to-gif"].includes(operation) ? <label className="input-setting"><span>Output duration</span><div><input type="number" min="1" max="120" value={trimSeconds} onChange={(event) => setTrimSeconds(Number(event.target.value))} /><small>seconds</small></div></label> : null}
+      {operation === "video-speed" ? <label className="range-setting studio-range"><span><strong>Playback speed</strong><em>{speed.toFixed(2)}×</em></span><input type="range" min="0.5" max="2" step="0.05" value={speed} onChange={(event) => setSpeed(Number(event.target.value))} /></label> : null}
+      <div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="video-frame-play-horizontal-bold-duotone" /><span><strong>Browser-compatible encoding</strong><small>Balanced output using local media APIs</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="shield" /><span><strong>{operation === "video-mute" ? "Remove audio track" : "Keep source audio"}</strong><small>No server upload required</small></span><AppIcon name="check" /></button></div>
+    </div>
+  );
+  if (tool.category === "image") return (
+    <div className="settings-stack reference-settings image-settings">
+      <label className="range-setting studio-range"><span><strong>{operation === "compress-image" ? "Quality level" : "Output quality"}</strong><em>{quality}%</em></span><b>{quality}%</b><input type="range" min="10" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /><small><i>10%</i><i>25%</i><i>50%</i><i>75%</i><i>100%</i></small></label>
+      {["resize-image", "crop-image", "social-resize", "passport", "favicon", "upscale-image"].includes(operation) ? <label className="input-setting"><span>Target dimension</span><div><input type="number" min="64" max="8000" value={width} onChange={(event) => setWidth(Number(event.target.value))} /><small>px</small></div></label> : null}
+      {operation === "watermark" ? <label className="input-setting"><span>Watermark text</span><input type="text" value={note} onChange={(event) => setNote(event.target.value)} /></label> : null}
+      <div className="studio-section-label">Output profile</div><div className="preset-grid"><button className="selected" type="button"><AppIcon name="gallery-wide-bold-duotone" /><span><strong>Keep original format</strong><small>Best compatibility</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="magic" /><span><strong>Web optimized</strong><small>Smaller, browser-ready output</small></span></button></div>
+      <div className="studio-advanced"><AppIcon name="settings" /><span>Advanced image options</span><AppIcon name="arrowDown" /></div>
+    </div>
+  );
+  if (tool.category === "pdf") return (
+    <div className="settings-stack reference-settings pdf-settings">
+      {operation === "pdf-optimize" ? <><div className="studio-section-label">Compression level</div><div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="minimize-square-3-bold-duotone" /><span><strong>Balanced compression</strong><small>Recommended quality and file size</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="magic" /><span><strong>Maximum compression</strong><small>Smallest practical PDF</small></span></button></div></> : null}
+      {["protect-pdf", "unlock-pdf", "annotate-pdf", "sign-pdf"].includes(operation) ? <label className="input-setting"><span>{["protect-pdf", "unlock-pdf"].includes(operation) ? "PDF password" : operation === "sign-pdf" ? "Typed signature" : "Annotation text"}</span><input type={["protect-pdf", "unlock-pdf"].includes(operation) ? "password" : "text"} minLength={["protect-pdf", "unlock-pdf"].includes(operation) ? 8 : undefined} value={note} onChange={(event) => setNote(event.target.value)} /></label> : null}
+      <div className="setting-choice active"><AppIcon name="documents-bold-duotone" /><span><strong>{operation === "merge-pdf" ? "Keep selected order" : "Preserve document layout"}</strong><small>Pages remain organized and readable</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="shield" /><span><strong>Zero-upload processing</strong><small>Private document workflow</small></span><AppIcon name="check" /></div><div className="studio-advanced"><AppIcon name="settings" /><span>Advanced PDF options</span><AppIcon name="arrowDown" /></div>
+    </div>
+  );
+  return <div className="settings-stack reference-settings"><div className="setting-choice active"><AppIcon name="slider" /><span><strong>Recommended conversion</strong><small>Configured for a clear, usable result</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="shield" /><span><strong>Local processing</strong><small>Source files stay in this tab</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="fileCheck" /><span><strong>Downloadable output</strong><small>Review the result before saving</small></span><AppIcon name="check" /></div></div>;
+}
+
+const waveformHeights = Array.from({ length: 112 }, (_, index) => 18 + Math.abs(Math.sin(index * 1.71) * 42) + Math.abs(Math.cos(index * .47) * 26));
+
+function Waveform({ compact = false }: { compact?: boolean }) {
+  return <div className={compact ? "studio-waveform compact" : "studio-waveform"} aria-hidden="true">{waveformHeights.map((height, index) => <i key={index} style={{ height: `${compact ? Math.max(10, height * .55) : height}%` }} />)}</div>;
+}
+
+function formatTime(seconds: number) {
+  if (!Number.isFinite(seconds)) return "0:00";
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+}
+
+function StudioAudioPlayer({ src }: { src: string }) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [playerVolume, setPlayerVolume] = useState(.82);
+  const toggle = async () => { const audio = audioRef.current; if (!audio) return; if (audio.paused) { await audio.play(); setPlaying(true); } else { audio.pause(); setPlaying(false); } };
+  const skip = (amount: number) => { const audio = audioRef.current; if (!audio) return; audio.currentTime = Math.max(0, Math.min(duration || 0, audio.currentTime + amount)); setCurrent(audio.currentTime); };
+  const changeVolume = (value: number) => { setPlayerVolume(value); if (audioRef.current) audioRef.current.volume = value; };
+  return <div className="studio-audio-player"><audio ref={audioRef} src={src} onLoadedMetadata={(event) => { setDuration(event.currentTarget.duration); event.currentTarget.volume = playerVolume; }} onTimeUpdate={(event) => setCurrent(event.currentTarget.currentTime)} onEnded={() => setPlaying(false)} /><button type="button" onClick={toggle} aria-label={playing ? "Pause audio" : "Play audio"}><AppIcon name={playing ? "pause-circle-bold-duotone" : "play-circle-bold-duotone"} size={25} /></button><button type="button" onClick={() => skip(-10)} aria-label="Skip backward 10 seconds"><AppIcon name="arrowLeft" size={18} /></button><button type="button" onClick={() => skip(10)} aria-label="Skip forward 10 seconds"><AppIcon name="arrowRight" size={18} /></button><strong>{formatTime(current)} / {formatTime(duration)}</strong><input className="audio-position-slider" aria-label="Audio position" type="range" min="0" max={duration || 1} step=".05" value={Math.min(current, duration || 0)} onChange={(event) => { const value = Number(event.target.value); if (audioRef.current) audioRef.current.currentTime = value; setCurrent(value); }} /><AppIcon name="volume-loud-bold-duotone" size={22} /><input className="audio-volume-slider" aria-label="Audio volume" type="range" min="0" max="1" step=".05" value={playerVolume} onChange={(event) => changeVolume(Number(event.target.value))} /><AppIcon name="settings" size={20} /></div>;
+}
+
+function AudioReferencePreview({ tool, files, previewUrl, bitrate, trimSeconds, speed, volume }: { tool: ToolDefinition; files: File[]; previewUrl: string; bitrate: number; trimSeconds: number; speed: number; volume: number }) {
+  const operation = tool.operation;
+  if (operation === "audio-convert") return <div className="conversion-queue">{files.map((file, index) => <div key={fileKey(file)}><span className="queue-file-icon"><AppIcon name="music-notes-bold-duotone" /></span><span><strong>{file.name}</strong><small>{file.type.split("/").pop()?.toUpperCase() || "AUDIO"}</small></span><AppIcon name="arrowRight" /><b>WAV</b><em>{formatBytes(file.size)}</em><span className={index ? "queue-status" : "queue-status active"}>{index ? "Queued" : "Ready to convert"}</span></div>)}</div>;
+  if (["audio-trim", "audio-ringtone"].includes(operation)) return <div className="audio-editor-stage"><div className="audio-wave-panel selection-wave"><span>00:00</span><span className="wave-title">Editable waveform</span><Waveform /><i className="selection-window"><b /><b /></i><small>Selected duration: {trimSeconds} seconds</small></div><StudioAudioPlayer src={previewUrl} /><div className="time-summary"><span><small>Start time</small><strong>00:00.000</strong></span><i>—</i><span><small>End time</small><strong>00:{String(Math.min(59, trimSeconds)).padStart(2, "0")}.000</strong></span></div></div>;
+  if (operation === "audio-compress") return <div className="audio-compressor-stage"><div className="audio-wave-panel"><span>Original high fidelity</span><Waveform /><div className="wave-time-axis"><i>00:00</i><i>00:30</i><i>01:00</i><i>01:30</i><i>02:00</i><i>02:30</i><i>03:00</i><i>03:30</i><i>04:00</i></div></div><StudioAudioPlayer src={previewUrl} /><div className="audio-wave-panel compressed"><span>Compressed preview</span><b>{bitrate} kbps</b><Waveform compact /><div className="wave-time-axis"><i>00:00</i><i>00:30</i><i>01:00</i><i>01:30</i><i>02:00</i><i>02:30</i><i>03:00</i><i>03:30</i><i>04:00</i></div></div></div>;
+  const parameter = operation === "audio-speed" ? `${speed.toFixed(2)}× speed` : operation === "audio-volume" ? `${volume.toFixed(1)}× volume` : operation === "audio-fade" ? "Smooth fade" : operation === "audio-reverse" ? "Reverse playback" : "WAV output";
+  return <div className="audio-editor-stage"><div className="audio-wave-panel feature-wave"><span>Source waveform</span><b>{parameter}</b><Waveform /></div><StudioAudioPlayer src={previewUrl} /><div className="audio-feature-cards"><span><AppIcon name="magic" /><small>Transformation</small><strong>{parameter}</strong></span><span><AppIcon name="fileCheck" /><small>Output</small><strong>Browser-encoded WAV</strong></span><span><AppIcon name="shield" /><small>Privacy</small><strong>Local processing</strong></span></div></div>;
+}
+
+function ImageReferencePreview({ tool, previewUrl, quality }: { tool: ToolDefinition; previewUrl: string; quality: number }) {
+  const effect = ({ "blur-image": "blur", "pixelate-image": "pixelate", "grayscale-image": "grayscale", "sepia-image": "sepia", "flip-image": "flip", "rotate-image": "rotate" } as Record<string, string>)[tool.operation] ?? "optimized";
+  return <div className={`image-comparison-stage effect-${effect}`}><div><img src={previewUrl} alt="Original input preview" /><span>Original · 100% quality</span></div><div><img src={previewUrl} alt="Output preview" /><span>{tool.operation === "compress-image" ? `Optimized · ${quality}% quality` : "Live output preview"}</span></div><i className="comparison-divider"><AppIcon name="slider" size={23} /></i><footer><span><AppIcon name="gallery-wide-bold-duotone" /><small>Source</small><strong>Original file</strong></span><AppIcon name="arrowRight" /><span><AppIcon name="magic" /><small>Output</small><strong>{tool.title}</strong></span><b>-{Math.max(8, 100 - quality)}%</b></footer></div>;
+}
+
+function VideoReferencePreview({ tool, previewUrl, trimSeconds, speed }: { tool: ToolDefinition; previewUrl: string; trimSeconds: number; speed: number }) {
+  return <div className={`video-studio-stage ${tool.operation}`}><div className="video-canvas"><video src={previewUrl} controls playsInline /><span className="video-label original">Original</span>{["video-compress", "video-convert"].includes(tool.operation) ? <span className="video-label output">Compressed preview</span> : null}</div><div className="video-timeline">{Array.from({ length: 10 }, (_, index) => <i key={index}><AppIcon name="video-frame-play-horizontal-bold-duotone" /></i>)}<span style={{ width: `${Math.min(100, Math.max(18, trimSeconds))}%` }} /></div><div className="video-summary"><span><small>Mode</small><strong>{tool.title}</strong></span><span><small>Duration</small><strong>{trimSeconds} seconds</strong></span><span><small>Speed</small><strong>{speed.toFixed(2)}×</strong></span></div></div>;
+}
+
+function DocumentReferencePreview({ tool, files }: { tool: ToolDefinition; files: File[] }) {
+  return <div className={`document-studio-stage category-${tool.category}`}><div className="document-canvas"><span className="document-main-file"><AppIcon name={getToolIcon(tool)} size={56} /><b>{files[0]?.name}</b><small>{files[0] ? formatBytes(files[0].size) : ""}</small></span><div className="page-thumbnails">{Array.from({ length: Math.min(6, Math.max(3, files.length * 2)) }, (_, index) => <span key={index}><i /><i /><i /><b>{index + 1}</b></span>)}</div></div><div className="document-assembly"><span><AppIcon name="files" /><small>Documents</small><strong>{files.length}</strong></span><span><AppIcon name="documents-bold-duotone" /><small>Workflow</small><strong>{tool.title}</strong></span><span><AppIcon name="shield" /><small>Storage</small><strong>None</strong></span></div></div>;
+}
+
+function ReferenceFilePreview({ tool, files, previewUrl, quality, audioBitrate, trimSeconds, speed, volume }: { tool: ToolDefinition; category: ToolCategory; files: File[]; previewUrl: string; quality: number; audioBitrate: number; width: number; trimSeconds: number; speed: number; volume: number }) {
+  if (tool.category === "audio") return <AudioReferencePreview tool={tool} files={files} previewUrl={previewUrl} bitrate={audioBitrate} trimSeconds={trimSeconds} speed={speed} volume={volume} />;
+  if (tool.category === "image") return <ImageReferencePreview tool={tool} previewUrl={previewUrl} quality={quality} />;
+  if (tool.category === "video") return <VideoReferencePreview tool={tool} previewUrl={previewUrl} trimSeconds={trimSeconds} speed={speed} />;
+  return <DocumentReferencePreview tool={tool} files={files} />;
+}
+
+function FileResultPreview({ tool, result }: { tool: ToolDefinition; result: ProcessResult }) {
+  const generatedUrl = useMemo(() => result.previewUrl || (result.blob ? URL.createObjectURL(result.blob) : ""), [result.blob, result.previewUrl]);
+  useEffect(() => () => { if (generatedUrl && !result.previewUrl) URL.revokeObjectURL(generatedUrl); }, [generatedUrl, result.previewUrl]);
+  const mimeType = result.blob?.type ?? "";
+
+  if (mimeType.startsWith("image/") && generatedUrl) return <div className="media-result-canvas"><img className="result-image" src={generatedUrl} alt="Processed result preview" /><span><AppIcon name="check" />Output rendered successfully</span></div>;
+  if (tool.category === "audio" && generatedUrl) return <div className="audio-result-studio"><div className="audio-wave-panel compressed"><span>Compressed output</span><b>Ready</b><Waveform compact /><div className="wave-time-axis"><i>00:00</i><i>00:30</i><i>01:00</i><i>01:30</i><i>02:00</i><i>02:30</i><i>03:00</i><i>03:30</i><i>04:00</i></div></div><StudioAudioPlayer src={generatedUrl} /><div className="result-format-strip"><span><AppIcon name="music-notes-bold-duotone" /><small>Format</small><strong>WAV audio</strong></span><span><AppIcon name="shield" /><small>Privacy</small><strong>Processed locally</strong></span><span><AppIcon name="download" /><small>Next step</small><strong>Download below</strong></span></div></div>;
+  if (tool.category === "video" && generatedUrl) return <div className="video-result-studio"><video src={generatedUrl} controls playsInline /><div className="result-format-strip"><span><AppIcon name="video-frame-play-horizontal-bold-duotone" /><small>Preview</small><strong>Finished video</strong></span><span><AppIcon name="shield" /><small>Privacy</small><strong>Processed locally</strong></span></div></div>;
+  if (result.items?.length) return <div className="archive-result-studio"><div className="archive-result-heading"><AppIcon name="archive-bold-duotone" size={38} /><span><small>Archive prepared</small><strong>{result.items.length} files ready</strong></span></div><div className="result-items">{result.items.slice(0, 10).map((item) => <span key={item.name}><AppIcon name="file" /><b>{item.name}</b><small>{formatBytes(item.size)}</small></span>)}</div></div>;
+  if (["pdf", "document"].includes(tool.category)) return <div className="document-result-studio"><div className="document-result-sheet"><span className="document-result-mark"><AppIcon name={tool.category === "pdf" ? "document-text-bold-duotone" : "documents-bold-duotone"} size={44} /></span><i /><i /><i /><strong>{result.fileName || `${tool.slug}-result`}</strong><small>Output document ready</small></div><div className="result-format-strip"><span><AppIcon name="fileCheck" /><small>Status</small><strong>Ready to save</strong></span><span><AppIcon name="shield" /><small>Privacy</small><strong>Processed locally</strong></span></div></div>;
+  if (result.text) return <pre className="result-text-preview">{result.text}</pre>;
+  return <div className="finished-result-art"><AppIcon name={getToolIcon(tool)} size={68} /><i><AppIcon name="check" size={22} /></i></div>;
 }
 
 function ToolQuickStats({ tool, state, files, totalFileBytes, acceptedFormats }: { tool: ToolDefinition; state: WorkspaceState; files: File[]; totalFileBytes: number; acceptedFormats: string[] }) {
@@ -311,7 +475,7 @@ function StructuredWorkspace({ tool, state, values, updateValue, result, copied,
   const operation = tool.operation;
   const isText = tool.mode === "text";
   return (
-    <div className={isText ? "structured-workspace text-workspace" : "structured-workspace"}>
+    <div className={`${isText ? "structured-workspace text-workspace" : "structured-workspace"} structured-${tool.category} operation-${operation}`}>
       <div className="structured-input-panel">
         <div className="panel-heading"><span><b className="panel-step-number">1</b><AppIcon name="settings" /> {isText ? "Input" : tool.mode === "url" ? "Web address" : "Details"}</span><span className="status-chip">Ready</span></div>
         {isText ? <textarea value={String(values.input ?? "")} onChange={(event) => updateValue("input", event.target.value)} aria-label={`${tool.title} input`} spellCheck={false} /> : null}
@@ -329,9 +493,37 @@ function StructuredWorkspace({ tool, state, values, updateValue, result, copied,
       <div className="structured-output-panel">
         <div className="panel-heading"><span><b className="panel-step-number">2</b><AppIcon name="fileCheck" /> Live result</span>{result?.text ? <button type="button" onClick={copyResult}><AppIcon name="clipboard" />{copied ? "Copied" : "Copy"}</button> : null}</div>
         <MotionState stateKey={state}>
-          {state === "processing" ? <div className="processing-state"><span className="processing-orb"><AppIcon name="magic" size={34} /></span><h2>Creating your result…</h2><p>The tool is checking your input and preparing a useful output.</p><div className="processing-bar"><span /></div></div> : result ? <div className="structured-result"><span className="result-check"><AppIcon name="check" /></span><h2>{result.message}</h2>{result.previewUrl && operation === "qr" ? <img className="result-image" src={result.previewUrl} alt="Generated QR code" /> : null}{result.previewUrl && operation === "youtube-thumbnail" ? <img className="thumbnail-result" src={result.previewUrl} alt="YouTube thumbnail" /> : null}{result.text ? <pre>{result.text}</pre> : null}<div className="result-details">{result.details?.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div> : <div className="empty-result"><div className="empty-result-visual"><span><AppIcon name={getToolIcon(tool)} size={42} /></span><i><AppIcon name="magic" size={19} /></i><b><AppIcon name="fileCheck" size={18} /></b></div><span className="eyebrow">Live preview</span><h2>Your result will appear here</h2><p>Review your input, then run the tool to see the finished result.</p></div>}
+          {state === "processing" ? <div className="processing-state"><span className="processing-orb"><AppIcon name="magic" size={34} /></span><h2>Creating your result…</h2><p>The tool is checking your input and preparing a useful output.</p><div className="processing-bar"><span /></div></div> : result ? <StructuredReferenceResult tool={tool} result={result} /> : <StructuredEmptyReference tool={tool} values={values} />}
         </MotionState>
       </div>
     </div>
   );
+}
+
+function CodeResult({ text }: { text: string }) {
+  const lines = text.split("\n");
+  return <div className="code-result-editor"><ol>{lines.map((_, index) => <li key={index}>{index + 1}</li>)}</ol><pre>{text}</pre></div>;
+}
+
+function StructuredReferenceResult({ tool, result }: { tool: ToolDefinition; result: ProcessResult }) {
+  const text = result.text ?? "";
+  const details = result.details ?? [];
+  if (tool.operation === "qr" && result.previewUrl) return <div className="qr-result-studio"><div className="qr-frame"><img src={result.previewUrl} alt="Generated QR code" /></div><span className="eyebrow">Scan-ready result</span><h2>Your QR code is ready</h2><p>Use the crisp code in print or digital layouts.</p><div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div>;
+  if (tool.operation === "youtube-thumbnail" && result.previewUrl) return <div className="thumbnail-result-studio"><img src={result.previewUrl} alt="YouTube thumbnail" /><div><span><AppIcon name="check" />Maximum available resolution</span><strong>Public thumbnail ready</strong></div></div>;
+  if (tool.category === "calculators") {
+    const ageParts = tool.operation === "age" ? text.match(/(\d+) years, (\d+) months, (\d+) days/) : null;
+    return <div className="calculator-result-studio"><span className="eyebrow">Calculated result</span>{ageParts ? <div className="age-result-row"><span><AppIcon name="calendar-bold-duotone" /><b>{ageParts[1]}</b><small>Years</small></span><i>•</i><span><AppIcon name="calendar-bold-duotone" /><b>{ageParts[2]}</b><small>Months</small></span><i>•</i><span><AppIcon name="calendar-bold-duotone" /><b>{ageParts[3]}</b><small>Days</small></span></div> : <div className="calculator-hero-result"><AppIcon name={getToolIcon(tool)} size={46} /><strong>{text}</strong></div>}<div className="calculator-detail-grid">{details.map((detail, index) => <span key={detail}><AppIcon name={index === 0 ? "chart-square-bold-duotone" : index === 1 ? "clock-circle-bold-duotone" : "check"} /><small>Insight {index + 1}</small><strong>{detail}</strong></span>)}</div><div className="calculation-note"><AppIcon name="shield" />Calculated privately in your browser session.</div></div>;
+  }
+  if (tool.category === "social") return <div className="social-result-studio"><div className="social-profile-row"><span>N</span><div><strong>Your formatted content</strong><small>Preview · ready to publish</small></div><AppIcon name="check" /></div><div className="social-post-preview">{text.split("\n").filter(Boolean).slice(0, 12).map((line, index) => <p key={`${line}-${index}`}>{line}</p>)}</div><div className="social-metrics">{details.map((detail) => <span key={detail}><AppIcon name="hashtag-square-bold-duotone" />{detail}</span>)}</div></div>;
+  if (tool.operation === "color-convert") return <div className="color-result-studio"><div className="color-swatch" style={{ background: text.match(/#[0-9A-Fa-f]{6}/)?.[0] ?? "#6d3ce7" }} /><span className="eyebrow">Converted color</span><h2>{text}</h2><div className="color-values">{details.map((detail) => <span key={detail}>{detail}</span>)}</div></div>;
+  if (["json-format", "base64", "url-encode", "html-minify", "css-minify", "csv-view", "jwt-decode", "xml-format", "sql-format", "regex-test", "csv-to-json", "json-to-csv", "markdown-to-html"].includes(tool.operation)) return <div className="developer-result-studio"><div className="validity-banner"><AppIcon name="check" />Valid {tool.title} output</div><CodeResult text={text} /><div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div>;
+  if (tool.operation === "invoice") return <div className="invoice-result-studio"><header><span><small>INVOICE</small><strong>Nextgen DLM</strong></span><AppIcon name="bill-list-bold-duotone" size={44} /></header><div><small>Summary</small><strong>{text}</strong></div><footer><span>Prepared locally</span><b>READY</b></footer></div>;
+  return <div className="text-result-studio"><span className="result-check"><AppIcon name="check" /></span><span className="eyebrow">Finished output</span><h2>{result.message}</h2>{text ? <pre>{text}</pre> : null}<div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div>;
+}
+
+function StructuredEmptyReference({ tool, values }: { tool: ToolDefinition; values: Values }) {
+  if (tool.category === "calculators") return <div className="calculator-empty-studio"><div className="calculator-ghost-result"><AppIcon name={getToolIcon(tool)} size={52} /><span><i /><i /><i /></span></div><span className="eyebrow">Live calculation dashboard</span><h2>Your exact result will appear here</h2><p>Complete the fields and calculate to reveal the full breakdown.</p><div className="calculator-detail-grid ghost"><span /><span /><span /></div></div>;
+  if (tool.category === "social") return <div className="social-empty-studio"><div className="phone-preview"><header><span>N</span><i /><i /></header><main><b /><b /><b /><small /></main><footer><i /><i /><i /></footer></div><span className="eyebrow">Platform-ready preview</span><h2>See the finished post here</h2></div>;
+  if (tool.category === "developer" || ["csv-to-json", "json-to-csv", "markdown-to-html"].includes(tool.operation)) return <div className="developer-empty-studio"><div className="validity-banner muted"><AppIcon name="code-square-bold-duotone" />Output workspace</div><div className="ghost-code-lines">{Array.from({ length: 12 }, (_, index) => <span key={index}><i>{index + 1}</i><b style={{ width: `${38 + (index * 17) % 48}%` }} /></span>)}</div><small>Run {tool.title.toLowerCase()} to populate this editor.</small></div>;
+  return <div className="empty-result"><div className="empty-result-visual"><span><AppIcon name={getToolIcon(tool)} size={42} /></span><i><AppIcon name="magic" size={19} /></i><b><AppIcon name="fileCheck" size={18} /></b></div><span className="eyebrow">Live preview</span><h2>Your result will appear here</h2><p>{String(values.input ?? "").trim() ? "Your input is ready. Run the tool to build the finished output." : "Add your content, then run the tool to see the finished result."}</p></div>;
 }

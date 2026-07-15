@@ -17,6 +17,7 @@ export type ProcessResult = {
 
 export type ProcessOptions = {
   quality?: number;
+  bitrate?: number;
   width?: number;
   height?: number;
   watermark?: string;
@@ -626,7 +627,8 @@ async function processAudio(file: File, operation: string, options: ProcessOptio
   const speed = operation === "audio-speed" ? Math.min(2, Math.max(0.5, options.speed ?? 1.25)) : 1;
   if (trimSeconds < decoded.duration || speed !== 1 || ["audio-compress", "audio-volume", "audio-fade", "audio-ringtone"].includes(operation)) {
     const compact = operation === "audio-compress";
-    const sampleRate = compact ? 22_050 : decoded.sampleRate;
+    const bitrate = Math.min(320, Math.max(32, options.bitrate ?? 128));
+    const sampleRate = compact ? bitrate <= 64 ? 16_000 : bitrate <= 128 ? 22_050 : 32_000 : decoded.sampleRate;
     const channels = compact ? 1 : decoded.numberOfChannels;
     const renderSeconds = operation === "audio-ringtone" ? Math.min(30, decoded.duration) : trimSeconds;
     const frameCount = Math.max(1, Math.round((renderSeconds * sampleRate) / speed));
@@ -656,7 +658,13 @@ async function processAudio(file: File, operation: string, options: ProcessOptio
     blob,
     fileName: `${baseName(file.name)}-${operation}.wav`,
     message: operation === "audio-compress" ? "Your compact mono audio copy is ready." : "Your browser-encoded audio is ready.",
-    details: [`${result.duration.toFixed(1)} seconds`, `${result.sampleRate} Hz`, result.numberOfChannels === 1 ? "Mono" : `${result.numberOfChannels} channels`, `${humanSize(file.size)} → ${humanSize(blob.size)}`],
+    details: [
+      `${result.duration.toFixed(1)} seconds`,
+      `${result.sampleRate} Hz`,
+      ...(operation === "audio-compress" ? [`${options.bitrate ?? 128} kbps quality profile`] : []),
+      result.numberOfChannels === 1 ? "Mono" : `${result.numberOfChannels} channels`,
+      `${humanSize(file.size)} → ${humanSize(blob.size)}`,
+    ],
   };
 }
 

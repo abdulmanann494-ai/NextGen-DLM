@@ -42,7 +42,7 @@ export const categories: ToolCategory[] = [
   { slug: "image", name: "Image Tools", shortName: "Image", description: "Convert, enhance, resize, crop, and transform images locally.", color: "#f04f72", softColor: "#fff0f4", icon: "gallery-wide-bold-duotone" },
   { slug: "pdf", name: "PDF Tools", shortName: "PDF", description: "Convert, organize, protect, annotate, and optimize PDF files.", color: "#ff304b", softColor: "#fff0f2", icon: "document-text-bold-duotone" },
   { slug: "video", name: "Video Tools", shortName: "Video", description: "Compress, convert, trim, mute, and repurpose video.", color: "#8d43ef", softColor: "#f6efff", icon: "video-frame-play-horizontal-bold-duotone" },
-  { slug: "audio", name: "Audio Tools", shortName: "Audio", description: "Convert, trim, compress, reverse, and shape audio.", color: "#14a574", softColor: "#edfbf6", icon: "music-notes-bold-duotone" },
+  { slug: "audio", name: "Audio Tools", shortName: "Audio", description: "Convert, trim, compress, reverse, and shape audio.", color: "#7c3aed", softColor: "#f5f1ff", icon: "music-notes-bold-duotone" },
   { slug: "document", name: "Document Tools", shortName: "Document", description: "Work with Word, Excel, CSV, JSON, Markdown, and text.", color: "#3978ef", softColor: "#eef4ff", icon: "documents-bold-duotone" },
   { slug: "developer", name: "Developer Tools", shortName: "Developer", description: "Format, encode, inspect, test, and generate developer data.", color: "#5d42ef", softColor: "#f1efff", icon: "code-square-bold-duotone" },
   { slug: "text", name: "Text Tools", shortName: "Text", description: "Clean, compare, extract, analyze, and transform text instantly.", color: "#8f3fe4", softColor: "#f8efff", icon: "text-field-focus-bold-duotone" },
