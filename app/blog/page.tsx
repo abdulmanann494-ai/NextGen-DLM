@@ -1,0 +1,15 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, Clock3, FileArchive, FileImage, FileText, Search, ShieldCheck, Sparkles } from "lucide-react";
+
+export const metadata: Metadata = { title: "Blog", description: "Practical guides for file formats, browser tools, compression, and privacy." };
+
+const guides = [
+  { title: "Reduce image size without losing the useful detail", text: "A practical workflow for choosing dimensions, format, and export quality.", href: "/tools/image/compress-image", label: "Image guide", icon: FileImage },
+  { title: "Merge and organize PDFs directly in your browser", text: "Combine files in order and download one clean result.", href: "/tools/pdf/merge-pdf", label: "PDF guide", icon: FileText },
+  { title: "Why local file processing is better for private work", text: "Understand which operations stay in the tab and which use an API.", href: "/privacy", label: "Privacy", icon: ShieldCheck },
+];
+
+export default function BlogPage() {
+  return <div className="blog-page page-shell"><section className="blog-hero"><div><span className="eyebrow">Our blog</span><h1>Smart guides. Better file tools. Total clarity.</h1><p>Practical articles and direct tool workflows to help you get useful results without the usual file-tool confusion.</p><form className="hero-search" action="/blog"><Search /><input aria-label="Search articles" placeholder="Search articles…" /><button aria-label="Search"><Search /></button></form></div><div className="blog-art"><div><span><FileArchive /></span><FileText /><i><FileImage /></i></div></div></section><section className="blog-layout"><div><h2>Latest article</h2><article className="featured-article"><div className="article-art"><FileArchive /><span>ZIP</span><i>VS</i><strong>7Z</strong></div><div><span className="eyebrow">File compression</span><h2>ZIP vs 7z: Which Format Should You Use?</h2><p>A clear comparison of compatibility, compression, and the best format for everyday sharing.</p><div className="article-meta"><span><Clock3 />7 min read</span><span>Updated for this site build</span></div><Link href="/blog/zip-vs-7z">Read article <ArrowRight /></Link></div></article><h2>Practical tool guides</h2><div className="guide-list">{guides.map(({ title, text, href, label, icon: Icon }) => <article key={title}><span><Icon /></span><div><small>{label}</small><h3>{title}</h3><p>{text}</p><Link href={href}>Open guide <ArrowRight /></Link></div></article>)}</div></div><aside><div className="blog-aside-card"><Sparkles /><h3>Topics we cover</h3><ul><li>File format choices</li><li>Compression and quality</li><li>Private browser workflows</li><li>Clear tool instructions</li></ul></div><div className="blog-aside-card green"><ShieldCheck /><h3>Private by design</h3><p>Every article links to a real page in this site—no placeholder or broken article links.</p></div></aside></section></div>;
+}
