@@ -117,6 +117,87 @@ async function createDemoImageFile() {
   return new File([blob], "nextgen-image-demo.png", { type: blob.type || "image/png", lastModified: Date.now() });
 }
 
+async function createDemoPdfFile() {
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  ["Browser-first workflow", "Clear visual output", "Private local processing"].forEach((title, index) => {
+    const page = pdf.addPage([612, 792]);
+    page.drawRectangle({ x: 0, y: 718, width: 612, height: 74, color: rgb(.39, .2, .9) });
+    page.drawText(`NEXTGEN DLM  /  SAMPLE ${index + 1}`, { x: 48, y: 752, size: 11, font: bold, color: rgb(1, 1, 1) });
+    page.drawText(title, { x: 48, y: 650, size: 28, font: bold, color: rgb(.05, .09, .2) });
+    page.drawText("A polished sample document for previewing this tool safely in your browser.", { x: 48, y: 610, size: 13, font, color: rgb(.28, .33, .44) });
+    for (let line = 0; line < 7; line += 1) page.drawRectangle({ x: 48, y: 548 - line * 34, width: line % 3 === 2 ? 320 : 500, height: 9, color: rgb(.86, .88, .93) });
+  });
+  const pdfBytes = Uint8Array.from(await pdf.save());
+  return new File([pdfBytes.buffer], "nextgen-document-demo.pdf", { type: "application/pdf", lastModified: Date.now() });
+}
+
+function createDemoDocumentFiles(operation: string) {
+  if (operation === "merge-text-docs") return [
+    new File(["Project overview\n\nA clear first chapter for the merged document."], "project-overview.txt", { type: "text/plain" }),
+    new File(["Implementation notes\n\nA useful second chapter with the next actions."], "implementation-notes.txt", { type: "text/plain" }),
+  ];
+  const table = "Name,Category,Private\nImage Compressor,Image,Yes\nJSON Formatter,Developer,Yes\nAge Calculator,Calculator,Yes";
+  if (["table-to-csv", "csv-to-excel"].includes(operation)) return [new File([table], "nextgen-tools-demo.csv", { type: "text/csv" })];
+  return [new File(["Nextgen DLM\n\nA clean browser-first document created without uploading your content."], "nextgen-document-demo.txt", { type: "text/plain" })];
+}
+
+async function createDemoArchiveFiles(operation: string) {
+  if (operation === "zip-create") return createDemoDocumentFiles("merge-text-docs");
+  const JSZip = (await import("jszip")).default;
+  const zip = new JSZip();
+  zip.file("project/readme.txt", "A private browser-first archive demo.");
+  zip.file("project/data/tools.csv", "Tool,Category\nImage Compressor,Image\nJSON Formatter,Developer");
+  zip.file("project/notes/next-steps.txt", "Inspect, preview, and extract locally.");
+  const blob = await zip.generateAsync({ type: "blob" });
+  return [new File([blob], "nextgen-archive-demo.zip", { type: "application/zip", lastModified: Date.now() })];
+}
+
+async function createDemoVideoFile() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 960;
+  canvas.height = 540;
+  const context = canvas.getContext("2d");
+  if (!context || !canvas.captureStream || typeof MediaRecorder === "undefined") throw new Error("This browser cannot create the sample video.");
+  const stream = canvas.captureStream(24);
+  const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 1_600_000 });
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+  const completed = new Promise<void>((resolve, reject) => { recorder.onstop = () => resolve(); recorder.onerror = () => reject(new Error("The sample video could not be recorded.")); });
+  const startedAt = Date.now();
+  const drawFrame = () => {
+    const elapsed = (Date.now() - startedAt) / 1000;
+    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    gradient.addColorStop(0, "#11183d"); gradient.addColorStop(.55, "#6e36df"); gradient.addColorStop(1, "#ff3f7f");
+    context.fillStyle = gradient; context.fillRect(0, 0, canvas.width, canvas.height);
+    for (let index = 0; index < 7; index += 1) { const x = ((elapsed * 120 + index * 170) % 1250) - 150; const y = 88 + (index % 3) * 130; context.fillStyle = `rgba(255,255,255,${.08 + index * .018})`; context.beginPath(); context.arc(x, y, 54 + index * 5, 0, Math.PI * 2); context.fill(); }
+    context.fillStyle = "rgba(7,12,35,.44)"; context.fillRect(75, 345, 810, 128);
+    context.fillStyle = "#ffffff"; context.font = "700 46px sans-serif"; context.fillText("NEXTGEN VIDEO STUDIO", 112, 405);
+    context.font = "500 24px sans-serif"; context.fillStyle = "#e4ddff"; context.fillText("Private browser-first processing demo", 114, 445);
+    if (Date.now() - startedAt < 3200) requestAnimationFrame(drawFrame); else recorder.stop();
+  };
+  recorder.start(200);
+  drawFrame();
+  await completed;
+  stream.getTracks().forEach((track) => track.stop());
+  const blob = new Blob(chunks, { type: mimeType });
+  return new File([blob], "nextgen-video-demo.webm", { type: mimeType, lastModified: Date.now() });
+}
+
+async function createDemoFilesForTool(tool: ToolDefinition) {
+  if (tool.category === "pdf") {
+    if (tool.operation === "image-to-pdf") return [await createDemoImageFile()];
+    if (tool.operation === "document-to-pdf") return createDemoDocumentFiles(tool.operation);
+    return [await createDemoPdfFile()];
+  }
+  if (tool.category === "document") return createDemoDocumentFiles(tool.operation);
+  if (tool.category === "archive") return createDemoArchiveFiles(tool.operation);
+  return [];
+}
+
 function previewTitle(category: string) {
   return ({ image: "Live image preview", pdf: "Document preview", video: "Video preview", audio: "Waveform preview", document: "Document preview", archive: "Archive contents" } as Record<string, string>)[category] ?? "Live preview";
 }
@@ -255,6 +336,8 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
               <motion.button className="choose-file-button" type="button" onClick={() => inputRef.current?.click()} whileHover={{ y: -2, scale: 1.02 }} whileTap={{ scale: 0.97 }}><AppIcon name="upload" size={20} /> Browse {tool.multiple ? "files" : "file"}<AppIcon name="arrowRight" size={17} /></motion.button>
               {category.slug === "audio" ? <button className="demo-file-button" type="button" onClick={() => selectFiles([createDemoAudioFile()])}><AppIcon name="music-notes-bold-duotone" size={18} /> Try sample audio</button> : null}
               {category.slug === "image" ? <button className="demo-file-button" type="button" onClick={async () => { try { selectFiles([await createDemoImageFile()]); } catch (sampleError) { setError(sampleError instanceof Error ? sampleError.message : "The sample image could not be loaded."); } }}><AppIcon name="gallery-wide-bold-duotone" size={18} /> Try sample image</button> : null}
+              {category.slug === "video" ? <button className="demo-file-button" type="button" onClick={async () => { try { selectFiles([await createDemoVideoFile()]); } catch (sampleError) { setError(sampleError instanceof Error ? sampleError.message : "The sample video could not be created."); } }}><AppIcon name="video-frame-play-horizontal-bold-duotone" size={18} /> Try sample video</button> : null}
+              {["pdf", "document", "archive"].includes(category.slug) ? <button className="demo-file-button" type="button" onClick={async () => { try { selectFiles(await createDemoFilesForTool(tool)); } catch (sampleError) { setError(sampleError instanceof Error ? sampleError.message : "The sample file could not be created."); } }}><AppIcon name={category.slug === "archive" ? "archive-bold-duotone" : "document-text-bold-duotone"} size={18} /> Try sample {category.shortName.toLowerCase()}</button> : null}
               <div className="format-row"><span>Works with</span>{acceptedFormats.map((format) => <b key={format}>{format}</b>)}</div>
             </div>
             <motion.div className="upload-stage-visual" animate={{ y: [0, -7, 0] }} transition={{ duration: 5, repeat: Infinity }}>
@@ -350,10 +433,14 @@ function FileToolSettings({ tool, quality, setQuality, audioBitrate, setAudioBit
   );
   if (tool.category === "image") return (
     <div className="settings-stack reference-settings image-settings">
-      <label className="range-setting studio-range"><span><strong>{operation === "compress-image" ? "Quality level" : "Output quality"}</strong><em>{quality}%</em></span><b>{quality}%</b><input type="range" min="10" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /><small><i>10%</i><i>25%</i><i>50%</i><i>75%</i><i>100%</i></small></label>
+      {["compress-image", "image-convert-jpg", "image-convert-webp", "gif-maker", "watermark", "collage", "blur-image", "pixelate-image", "grayscale-image", "sepia-image", "round-corners", "upscale-image"].includes(operation) ? <label className="range-setting studio-range"><span><strong>{operation === "compress-image" ? "Quality level" : "Output quality"}</strong><em>{quality}%</em></span><b>{quality}%</b><input type="range" min="10" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /><small><i>10%</i><i>25%</i><i>50%</i><i>75%</i><i>100%</i></small></label> : null}
       {["resize-image", "crop-image", "social-resize", "passport", "favicon", "upscale-image"].includes(operation) ? <label className="input-setting"><span>Target dimension</span><div><input type="number" min="64" max="8000" value={width} onChange={(event) => setWidth(Number(event.target.value))} /><small>px</small></div></label> : null}
       {operation === "watermark" ? <label className="input-setting"><span>Watermark text</span><input type="text" value={note} onChange={(event) => setNote(event.target.value)} /></label> : null}
-      <div className="studio-section-label">Output profile</div><div className="preset-grid"><button className="selected" type="button"><AppIcon name="gallery-wide-bold-duotone" /><span><strong>Keep original format</strong><small>Best compatibility</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="magic" /><span><strong>Web optimized</strong><small>Smaller, browser-ready output</small></span></button></div>
+      {operation === "image-to-text" ? <><div className="studio-section-label">Recognition profile</div><div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="document-text-bold-duotone" /><span><strong>English document text</strong><small>Balanced accuracy for paragraphs and headings</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="magic" /><span><strong>Automatic page cleanup</strong><small>Improve contrast before recognition</small></span></button></div></> : null}
+      {operation === "remove-metadata" ? <><div className="studio-section-label">Privacy cleanup</div><div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="shield" /><span><strong>Remove private EXIF data</strong><small>Location, camera, author, and timestamps</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="gallery-wide-bold-duotone" /><span><strong>Keep visible image unchanged</strong><small>Only hidden metadata is removed</small></span></button></div></> : null}
+      {operation === "image-to-pdf" ? <><div className="studio-section-label">PDF page setup</div><div className="resolution-grid document-page-grid"><button className="selected" type="button"><strong>A4</strong><small>Fit each image</small><AppIcon name="check" /></button><button type="button"><strong>Letter</strong><small>US document</small></button><button type="button"><strong>Auto</strong><small>Match image</small></button></div></> : null}
+      {operation === "gif-maker" ? <label className="input-setting"><span>Frame duration</span><div><input type="number" min="80" max="2000" defaultValue="450" /><small>ms</small></div></label> : null}
+      {!["image-to-text", "remove-metadata", "image-to-pdf"].includes(operation) ? <><div className="studio-section-label">Output profile</div><div className="preset-grid"><button className="selected" type="button"><AppIcon name="gallery-wide-bold-duotone" /><span><strong>Keep original format</strong><small>Best compatibility</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="magic" /><span><strong>Web optimized</strong><small>Smaller, browser-ready output</small></span></button></div></> : null}
       <div className="studio-advanced"><AppIcon name="settings" /><span>Advanced image options</span><AppIcon name="arrowDown" /></div>
     </div>
   );
@@ -362,6 +449,22 @@ function FileToolSettings({ tool, quality, setQuality, audioBitrate, setAudioBit
       {operation === "pdf-optimize" ? <><div className="studio-section-label">Compression level</div><div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="minimize-square-3-bold-duotone" /><span><strong>Balanced compression</strong><small>Recommended quality and file size</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="magic" /><span><strong>Maximum compression</strong><small>Smallest practical PDF</small></span></button></div></> : null}
       {["protect-pdf", "unlock-pdf", "annotate-pdf", "sign-pdf"].includes(operation) ? <label className="input-setting"><span>{["protect-pdf", "unlock-pdf"].includes(operation) ? "PDF password" : operation === "sign-pdf" ? "Typed signature" : "Annotation text"}</span><input type={["protect-pdf", "unlock-pdf"].includes(operation) ? "password" : "text"} minLength={["protect-pdf", "unlock-pdf"].includes(operation) ? 8 : undefined} value={note} onChange={(event) => setNote(event.target.value)} /></label> : null}
       <div className="setting-choice active"><AppIcon name="documents-bold-duotone" /><span><strong>{operation === "merge-pdf" ? "Keep selected order" : "Preserve document layout"}</strong><small>Pages remain organized and readable</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="shield" /><span><strong>Zero-upload processing</strong><small>Private document workflow</small></span><AppIcon name="check" /></div><div className="studio-advanced"><AppIcon name="settings" /><span>Advanced PDF options</span><AppIcon name="arrowDown" /></div>
+    </div>
+  );
+  if (tool.category === "document") return (
+    <div className="settings-stack reference-settings document-settings">
+      {["table-to-csv", "csv-to-excel"].includes(operation) ? <><div className="studio-section-label">Table structure</div><div className="preset-grid"><button className="selected" type="button"><AppIcon name="check" /><span><strong>First row is headers</strong><small>Keep column names organized</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="slider" /><span><strong>Auto-detect delimiter</strong><small>CSV, TSV, and text tables</small></span></button></div></> : null}
+      {operation === "document-to-pdf" ? <><div className="studio-section-label">Page layout</div><div className="resolution-grid document-page-grid"><button className="selected" type="button"><strong>A4</strong><small>210 × 297 mm</small><AppIcon name="check" /></button><button type="button"><strong>Letter</strong><small>8.5 × 11 in</small></button><button type="button"><strong>Legal</strong><small>8.5 × 14 in</small></button></div></> : null}
+      {operation === "merge-text-docs" ? <div className="setting-choice active"><AppIcon name="files" /><span><strong>Merge in selected order</strong><small>Each source starts as a clear new section</small></span><AppIcon name="check" /></div> : null}
+      <div className="setting-choice active"><AppIcon name="documents-bold-duotone" /><span><strong>Preserve readable structure</strong><small>Headings, rows, and content stay organized</small></span><AppIcon name="check" /></div>
+      <div className="setting-choice"><AppIcon name="shield" /><span><strong>Local document processing</strong><small>No source file is uploaded</small></span><AppIcon name="check" /></div>
+    </div>
+  );
+  if (tool.category === "archive") return (
+    <div className="settings-stack reference-settings archive-settings">
+      <div className="studio-section-label">{operation === "zip-create" ? "Compression profile" : "Archive handling"}</div>
+      <div className="preset-grid single-column"><button className="selected" type="button"><AppIcon name="archive-bold-duotone" /><span><strong>{operation === "zip-create" ? "Balanced ZIP compression" : "Keep folder structure"}</strong><small>{operation === "zip-create" ? "Good size with fast local packaging" : "Show nested files exactly as stored"}</small></span><AppIcon name="check" /></button><button type="button"><AppIcon name="shield" /><span><strong>{operation === "zip-inspect" ? "Inspect without extracting" : "Safe local workflow"}</strong><small>Nothing is sent to a remote server</small></span></button></div>
+      <div className="setting-choice active"><AppIcon name="fileCheck" /><span><strong>{operation === "zip-extract" ? "Extract all compatible files" : operation === "zip-create" ? "Include every selected file" : "Build a readable inventory"}</strong><small>Review names and sizes before saving</small></span><AppIcon name="check" /></div>
     </div>
   );
   return <div className="settings-stack reference-settings"><div className="setting-choice active"><AppIcon name="slider" /><span><strong>Recommended conversion</strong><small>Configured for a clear, usable result</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="shield" /><span><strong>Local processing</strong><small>Source files stay in this tab</small></span><AppIcon name="check" /></div><div className="setting-choice"><AppIcon name="fileCheck" /><span><strong>Downloadable output</strong><small>Review the result before saving</small></span><AppIcon name="check" /></div></div>;
@@ -399,9 +502,15 @@ function AudioReferencePreview({ tool, files, previewUrl, bitrate, trimSeconds, 
   return <div className="audio-editor-stage"><div className="audio-wave-panel feature-wave"><span>Source waveform</span><b>{parameter}</b><Waveform /></div><StudioAudioPlayer src={previewUrl} /><div className="audio-feature-cards"><span><AppIcon name="magic" /><small>Transformation</small><strong>{parameter}</strong></span><span><AppIcon name="fileCheck" /><small>Output</small><strong>Browser-encoded WAV</strong></span><span><AppIcon name="shield" /><small>Privacy</small><strong>Local processing</strong></span></div></div>;
 }
 
-function ImageReferencePreview({ tool, previewUrl, quality }: { tool: ToolDefinition; previewUrl: string; quality: number }) {
+function ImageReferencePreview({ tool, files, previewUrl, quality }: { tool: ToolDefinition; files: File[]; previewUrl: string; quality: number }) {
+  if (tool.operation === "image-to-text") return <div className="image-ocr-stage"><div><span>Source image</span><img src={previewUrl} alt="Source image for text recognition" /><i className="ocr-scan-beam" /></div><article><header><AppIcon name="document-text-bold-duotone" /><span><small>Recognized text</small><strong>Live extraction preview</strong></span><em>English</em></header><h3>The Future of Useful Browser Tools</h3><p>Artificial intelligence and thoughtful design can turn complex workflows into clear, practical steps.</p><p>Your recognized text will appear here with readable spacing and a downloadable result.</p><footer><AppIcon name="check" />Ready for local OCR</footer></article></div>;
+  if (tool.operation === "remove-metadata") return <div className="metadata-image-stage"><div><img src={previewUrl} alt="Image metadata preview" /><span><AppIcon name="shield" />Private preview</span></div><article><header><AppIcon name="shield" /><span><small>Privacy controls</small><strong>Metadata removal plan</strong></span></header>{["Camera model", "Capture date and time", "GPS location", "Software and author", "Embedded thumbnail"].map((label) => <span key={label}><AppIcon name="check" /><b>{label}</b><em>Remove</em></span>)}<footer>Visible pixels stay unchanged</footer></article></div>;
+  if (tool.operation === "gif-maker") return <div className="gif-maker-stage"><div className="gif-main-preview"><img src={previewUrl} alt="Animated GIF preview frame" /><span><AppIcon name="play-circle-bold-duotone" size={38} />GIF preview</span></div><div className="gif-filmstrip">{Array.from({ length: Math.max(5, Math.min(8, files.length * 2)) }, (_, index) => <span key={index}><img src={previewUrl} alt="" /><b>{index + 1}</b></span>)}</div><footer><span><small>Frames</small><strong>{Math.max(5, files.length * 2)}</strong></span><span><small>Looping</small><strong>Forever</strong></span><span><small>Quality</small><strong>{quality}%</strong></span></footer></div>;
+  if (tool.operation === "collage") return <div className="collage-image-stage"><div>{Array.from({ length: 6 }, (_, index) => <img key={index} src={previewUrl} alt="" />)}</div><footer><span><AppIcon name="gallery-wide-bold-duotone" /><small>Layout</small><strong>Balanced grid</strong></span><span><AppIcon name="files" /><small>Photos</small><strong>{files.length}</strong></span><span><AppIcon name="magic" /><small>Spacing</small><strong>Clean white</strong></span></footer></div>;
+  if (tool.operation === "image-to-pdf") return <div className="image-pdf-stage"><div className="image-pdf-sources">{files.map((file, index) => <span key={fileKey(file)}><img src={previewUrl} alt="" /><b>{index + 1}</b><small>{file.name}</small></span>)}</div><AppIcon name="arrowRight" size={30} /><div className="image-pdf-sheet"><AppIcon name="document-text-bold-duotone" size={46} /><strong>Combined PDF</strong><span>{files.length} image {files.length === 1 ? "page" : "pages"}</span><i /><i /><i /></div></div>;
+  if (["passport", "favicon", "social-resize"].includes(tool.operation)) return <div className="image-format-stage"><div className={`format-main-preview ${tool.operation}`}><img src={previewUrl} alt="Primary formatted preview" /><span>{tool.operation === "passport" ? "Passport crop" : tool.operation === "favicon" ? "App icon" : "Social crop"}</span></div><div className="format-size-grid">{(tool.operation === "passport" ? ["35 × 45 mm", "2 × 2 inch", "Headroom", "White background"] : tool.operation === "favicon" ? ["16 px", "32 px", "64 px", "180 px", "512 px", "ICO ready"] : ["Instagram", "LinkedIn", "Facebook", "X / Twitter"]).map((label, index) => <span key={label}><img src={previewUrl} alt="" /><b>{label}</b><small>{index % 2 ? "Optimized" : "Preview"}</small></span>)}</div></div>;
   const effect = ({ "blur-image": "blur", "pixelate-image": "pixelate", "grayscale-image": "grayscale", "sepia-image": "sepia", "flip-image": "flip", "rotate-image": "rotate" } as Record<string, string>)[tool.operation] ?? "optimized";
-  return <div className={`image-comparison-stage effect-${effect}`}><div><img src={previewUrl} alt="Original input preview" /><span>Original · 100% quality</span></div><div><img src={previewUrl} alt="Output preview" /><span>{tool.operation === "compress-image" ? `Optimized · ${quality}% quality` : "Live output preview"}</span></div><i className="comparison-divider"><AppIcon name="slider" size={23} /></i><footer><span><AppIcon name="gallery-wide-bold-duotone" /><small>Source</small><strong>Original file</strong></span><AppIcon name="arrowRight" /><span><AppIcon name="magic" /><small>Output</small><strong>{tool.title}</strong></span><b>-{Math.max(8, 100 - quality)}%</b></footer></div>;
+  return <div className={`image-comparison-stage effect-${effect} ${tool.operation === "watermark" ? "with-watermark" : ""}`}><div><img src={previewUrl} alt="Original input preview" /><span>Original · 100% quality</span></div><div><img src={previewUrl} alt="Output preview" />{tool.operation === "watermark" ? <b className="preview-watermark">Nextgen DLM</b> : null}<span>{tool.operation === "compress-image" ? `Optimized · ${quality}% quality` : "Live output preview"}</span></div><i className="comparison-divider"><AppIcon name="slider" size={23} /></i><footer><span><AppIcon name="gallery-wide-bold-duotone" /><small>Source</small><strong>Original file</strong></span><AppIcon name="arrowRight" /><span><AppIcon name="magic" /><small>Output</small><strong>{tool.title}</strong></span><b>-{Math.max(8, 100 - quality)}%</b></footer></div>;
 }
 
 function VideoReferencePreview({ tool, previewUrl, trimSeconds, speed }: { tool: ToolDefinition; previewUrl: string; trimSeconds: number; speed: number }) {
@@ -409,13 +518,31 @@ function VideoReferencePreview({ tool, previewUrl, trimSeconds, speed }: { tool:
 }
 
 function DocumentReferencePreview({ tool, files }: { tool: ToolDefinition; files: File[] }) {
+  if (["table-to-csv", "csv-to-excel"].includes(tool.operation)) return <div className="table-document-stage"><header><span><AppIcon name={getToolIcon(tool)} size={34} /><b>{files[0]?.name}</b></span><em>Live table preview</em></header><div className="table-preview-grid">{["Name", "Category", "Private", "Image Compressor", "Image", "Yes", "JSON Formatter", "Developer", "Yes", "Age Calculator", "Calculator", "Yes"].map((cell, index) => <span className={index < 3 ? "table-heading" : ""} key={`${cell}-${index}`}>{cell}</span>)}</div><footer><span><AppIcon name="check" />Header row detected</span><span><AppIcon name="files" />3 data rows</span><span><AppIcon name="shield" />Local preview</span></footer></div>;
+  if (tool.operation === "merge-text-docs") return <div className="merge-document-stage"><div className="merge-source-list">{files.map((file, index) => <span key={fileKey(file)}><i>{index + 1}</i><AppIcon name="document-text-bold-duotone" /><b>{file.name}</b><small>{formatBytes(file.size)}</small></span>)}</div><AppIcon name="arrowRight" size={28} /><div className="merged-document-sheet"><AppIcon name="documents-bold-duotone" size={46} /><strong>Merged document</strong><span>{files.length} organized sections</span><i /><i /><i /></div></div>;
   return <div className={`document-studio-stage category-${tool.category}`}><div className="document-canvas"><span className="document-main-file"><AppIcon name={getToolIcon(tool)} size={56} /><b>{files[0]?.name}</b><small>{files[0] ? formatBytes(files[0].size) : ""}</small></span><div className="page-thumbnails">{Array.from({ length: Math.min(6, Math.max(3, files.length * 2)) }, (_, index) => <span key={index}><i /><i /><i /><b>{index + 1}</b></span>)}</div></div><div className="document-assembly"><span><AppIcon name="files" /><small>Documents</small><strong>{files.length}</strong></span><span><AppIcon name="documents-bold-duotone" /><small>Workflow</small><strong>{tool.title}</strong></span><span><AppIcon name="shield" /><small>Storage</small><strong>None</strong></span></div></div>;
+}
+
+function PdfReferencePreview({ tool, files }: { tool: ToolDefinition; files: File[] }) {
+  const pageWorkflow = ["merge-pdf", "split-pdf", "delete-pdf-page", "rotate-pdf", "reverse-pdf", "number-pdf"].includes(tool.operation);
+  const secureWorkflow = ["protect-pdf", "unlock-pdf"].includes(tool.operation);
+  const markupWorkflow = ["sign-pdf", "annotate-pdf", "pdf-to-text"].includes(tool.operation);
+  const badge = secureWorkflow ? (tool.operation === "protect-pdf" ? "AES-256" : "Unlock") : markupWorkflow ? (tool.operation === "sign-pdf" ? "Signature" : tool.operation === "annotate-pdf" ? "Annotation" : "OCR") : pageWorkflow ? "Page tools" : tool.operation === "pdf-optimize" ? "Compressed" : "Converted";
+  return <div className={`pdf-studio-stage operation-${tool.operation}`}><aside><strong>Document pages</strong>{Array.from({ length: pageWorkflow ? 6 : 4 }, (_, index) => <span className={index === 0 || (tool.operation === "delete-pdf-page" && index === 5) ? "selected" : ""} key={index}><i /><i /><b>{index + 1}</b></span>)}</aside><div className="pdf-page-canvas"><header><AppIcon name="document-text-bold-duotone" /><span><small>NEXTGEN SAMPLE REPORT</small><strong>Browser-first document workflow</strong></span><em>{badge}</em></header><div className="pdf-page-content"><i /><i /><section><span /><span /><span /></section><i /><i /><i /></div>{secureWorkflow ? <div className="pdf-page-overlay"><AppIcon name="lock" size={58} /><strong>{tool.operation === "protect-pdf" ? "Ready to encrypt" : "Ready to unlock"}</strong></div> : null}{tool.operation === "sign-pdf" ? <div className="pdf-signature-overlay">Nextgen DLM</div> : null}{tool.operation === "annotate-pdf" ? <div className="pdf-note-overlay"><AppIcon name="magic" />Your annotation appears here</div> : null}{tool.operation === "pdf-to-text" ? <div className="pdf-scan-line"><span /></div> : null}<footer><span><AppIcon name="files" />{files.length} source {files.length === 1 ? "file" : "files"}</span><span><AppIcon name="shield" />Private local processing</span></footer></div></div>;
+}
+
+function ArchiveReferencePreview({ tool, files }: { tool: ToolDefinition; files: File[] }) {
+  const creating = tool.operation === "zip-create";
+  const rows = creating ? files.map((file) => ({ name: file.name, size: formatBytes(file.size) })) : [{ name: "project/readme.txt", size: "36 B" }, { name: "project/data/tools.csv", size: "64 B" }, { name: "project/notes/next-steps.txt", size: "39 B" }];
+  return <div className="archive-studio-stage"><div className="archive-package"><span><AppIcon name="archive-bold-duotone" size={64} /></span><small>{creating ? "New archive" : files[0]?.name}</small><strong>{creating ? `${files.length} files selected` : "ZIP archive ready"}</strong><em>{creating ? "Balanced compression" : "Folder structure detected"}</em></div><div className="archive-file-browser"><header><span><AppIcon name="files" />Archive contents</span><b>{rows.length} files</b></header>{rows.map((row, index) => <div key={`${row.name}-${index}`}><i>{index + 1}</i><AppIcon name="file" /><strong>{row.name}</strong><small>{row.size}</small><span><AppIcon name="check" /></span></div>)}<footer><AppIcon name="shield" />Inspected locally · nothing uploaded</footer></div></div>;
 }
 
 function ReferenceFilePreview({ tool, files, previewUrl, quality, audioBitrate, trimSeconds, speed, volume }: { tool: ToolDefinition; category: ToolCategory; files: File[]; previewUrl: string; quality: number; audioBitrate: number; width: number; trimSeconds: number; speed: number; volume: number }) {
   if (tool.category === "audio") return <AudioReferencePreview tool={tool} files={files} previewUrl={previewUrl} bitrate={audioBitrate} trimSeconds={trimSeconds} speed={speed} volume={volume} />;
-  if (tool.category === "image") return <ImageReferencePreview tool={tool} previewUrl={previewUrl} quality={quality} />;
+  if (tool.category === "image") return <ImageReferencePreview tool={tool} files={files} previewUrl={previewUrl} quality={quality} />;
   if (tool.category === "video") return <VideoReferencePreview tool={tool} previewUrl={previewUrl} trimSeconds={trimSeconds} speed={speed} />;
+  if (tool.category === "pdf") return <PdfReferencePreview tool={tool} files={files} />;
+  if (tool.category === "archive") return <ArchiveReferencePreview tool={tool} files={files} />;
   return <DocumentReferencePreview tool={tool} files={files} />;
 }
 
@@ -515,6 +642,9 @@ function StructuredReferenceResult({ tool, result }: { tool: ToolDefinition; res
     return <div className="calculator-result-studio"><span className="eyebrow">Calculated result</span>{ageParts ? <div className="age-result-row"><span><AppIcon name="calendar-bold-duotone" /><b>{ageParts[1]}</b><small>Years</small></span><i>•</i><span><AppIcon name="calendar-bold-duotone" /><b>{ageParts[2]}</b><small>Months</small></span><i>•</i><span><AppIcon name="calendar-bold-duotone" /><b>{ageParts[3]}</b><small>Days</small></span></div> : <div className="calculator-hero-result"><AppIcon name={getToolIcon(tool)} size={46} /><strong>{text}</strong></div>}<div className="calculator-detail-grid">{details.map((detail, index) => <span key={detail}><AppIcon name={index === 0 ? "chart-square-bold-duotone" : index === 1 ? "clock-circle-bold-duotone" : "check"} /><small>Insight {index + 1}</small><strong>{detail}</strong></span>)}</div><div className="calculation-note"><AppIcon name="shield" />Calculated privately in your browser session.</div></div>;
   }
   if (tool.category === "social") return <div className="social-result-studio"><div className="social-profile-row"><span>N</span><div><strong>Your formatted content</strong><small>Preview · ready to publish</small></div><AppIcon name="check" /></div><div className="social-post-preview">{text.split("\n").filter(Boolean).slice(0, 12).map((line, index) => <p key={`${line}-${index}`}>{line}</p>)}</div><div className="social-metrics">{details.map((detail) => <span key={detail}><AppIcon name="hashtag-square-bold-duotone" />{detail}</span>)}</div></div>;
+  if (tool.operation === "word-counter") return <div className="word-counter-result-studio"><header><span><AppIcon name="document-text-bold-duotone" size={34} /><small>Document analysis</small><strong>Writing dashboard</strong></span><em>Live result</em></header><div className="word-stat-grid">{details.slice(0, 4).map((detail, index) => { const [value, ...label] = detail.split(" "); return <span key={detail}><AppIcon name={index === 0 ? "document-text-bold-duotone" : index === 1 ? "chart-square-bold-duotone" : index === 2 ? "files" : "clock-circle-bold-duotone"} /><b>{value}</b><small>{label.join(" ")}</small></span>; })}</div><article>{text}</article><footer><AppIcon name="shield" />Analyzed locally in your browser</footer></div>;
+  if (tool.operation === "case-convert") { const lower = text.toLowerCase(); const variants = [{ label: "UPPER CASE", value: text.toUpperCase() }, { label: "lower case", value: lower }, { label: "Title Case", value: lower.replace(/\b\w/g, (letter) => letter.toUpperCase()) }, { label: "Sentence case", value: lower.replace(/(^\s*\w|[.!?]\s+\w)/g, (letter) => letter.toUpperCase()) }]; return <div className="case-result-studio"><header><span><AppIcon name="magic" /><small>Converted output</small><strong>Four useful case styles</strong></span><em>{text.length} characters</em></header>{variants.map((variant) => <div key={variant.label}><span><small>{variant.label}</small><strong>{variant.value}</strong></span><AppIcon name="clipboard" /></div>)}<footer><AppIcon name="check" />Ready to copy or download</footer></div>; }
+  if (tool.operation === "csv-view") { const rows = text.split("\n").filter(Boolean).map((row) => row.split(/\s+\|\s+/)); return <div className="csv-result-studio"><header><span><AppIcon name="documents-bold-duotone" /><small>Structured table</small><strong>CSV Viewer</strong></span><em>{rows.length} rows</em></header><div className="csv-result-grid" style={{ gridTemplateColumns: `repeat(${Math.max(1, rows[0]?.length ?? 1)}, minmax(110px,1fr))` }}>{rows.flatMap((row, rowIndex) => row.map((cell, cellIndex) => <span className={rowIndex === 0 ? "heading" : ""} key={`${rowIndex}-${cellIndex}`}>{cell}</span>))}</div><footer><AppIcon name="shield" />Table rendered locally</footer></div>; }
   if (tool.operation === "color-convert") return <div className="color-result-studio"><div className="color-swatch" style={{ background: text.match(/#[0-9A-Fa-f]{6}/)?.[0] ?? "#6d3ce7" }} /><span className="eyebrow">Converted color</span><h2>{text}</h2><div className="color-values">{details.map((detail) => <span key={detail}>{detail}</span>)}</div></div>;
   if (["json-format", "base64", "url-encode", "html-minify", "css-minify", "csv-view", "jwt-decode", "xml-format", "sql-format", "regex-test", "csv-to-json", "json-to-csv", "markdown-to-html"].includes(tool.operation)) return <div className="developer-result-studio"><div className="validity-banner"><AppIcon name="check" />Valid {tool.title} output</div><CodeResult text={text} /><div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div>;
   if (tool.operation === "invoice") return <div className="invoice-result-studio"><header><span><small>INVOICE</small><strong>Nextgen DLM</strong></span><AppIcon name="bill-list-bold-duotone" size={44} /></header><div><small>Summary</small><strong>{text}</strong></div><footer><span>Prepared locally</span><b>READY</b></footer></div>;

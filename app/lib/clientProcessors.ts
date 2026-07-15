@@ -673,16 +673,18 @@ async function captureVideo(file: File, operation: string, options: ProcessOptio
   const video = document.createElement("video");
   video.src = url;
   video.playsInline = true;
-  video.muted = operation === "video-mute";
+  video.muted = true;
+  video.defaultMuted = true;
   await new Promise<void>((resolve, reject) => {
     video.onloadedmetadata = () => resolve();
     video.onerror = () => reject(new Error("The browser could not open this video."));
   });
+  const sourceDuration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 3.2;
 
   if (operation === "video-speed") video.playbackRate = Math.min(2, Math.max(0.5, options.speed ?? 1.25));
 
   if (operation === "video-preview") {
-    video.currentTime = Math.min(1, Math.max(0, video.duration / 5));
+    video.currentTime = Math.min(1, Math.max(0, sourceDuration / 5));
     await new Promise<void>((resolve) => { video.onseeked = () => resolve(); });
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
@@ -696,7 +698,7 @@ async function captureVideo(file: File, operation: string, options: ProcessOptio
   if (operation === "video-to-gif") {
     const frames: ImageBitmap[] = [];
     const frameCount = 8;
-    const sampleDuration = Math.min(4, Math.max(0.5, video.duration));
+    const sampleDuration = Math.min(4, Math.max(0.5, sourceDuration));
     for (let index = 0; index < frameCount; index += 1) {
       video.currentTime = sampleDuration * (index / frameCount);
       await new Promise<void>((resolve) => { video.onseeked = () => resolve(); });
@@ -721,13 +723,20 @@ async function captureVideo(file: File, operation: string, options: ProcessOptio
   const chunks: BlobPart[] = [];
   const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: operation === "video-compress" ? 900_000 : 2_200_000 });
   recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-  const duration = operation === "video-trim" ? Math.min(video.duration, options.trimSeconds ?? 10) : operation === "video-speed" ? video.duration / video.playbackRate : video.duration;
+  const duration = operation === "video-trim" ? Math.min(sourceDuration, options.trimSeconds ?? 10) : operation === "video-speed" ? sourceDuration / video.playbackRate : sourceDuration;
   const completed = new Promise<void>((resolve, reject) => {
     recorder.onerror = () => reject(new Error("The browser stopped the video export."));
     recorder.onstop = () => resolve();
   });
-  recorder.start(250);
   await video.play();
+  if (operation !== "video-mute") {
+    video.muted = false;
+    if (video.paused) {
+      video.muted = true;
+      await video.play();
+    }
+  }
+  recorder.start(250);
   window.setTimeout(() => { video.pause(); if (recorder.state !== "inactive") recorder.stop(); }, Math.max(300, duration * 1000));
   video.onended = () => { if (recorder.state !== "inactive") recorder.stop(); };
   await completed;
@@ -740,10 +749,11 @@ async function captureVideo(file: File, operation: string, options: ProcessOptio
 async function extractZip(file: File): Promise<ProcessResult> {
   const archive = await JSZip.loadAsync(file);
   const entries = Object.values(archive.files).filter((entry) => !entry.dir);
+  const extractedEntries = await Promise.all(entries.map(async (entry) => ({ entry, content: await entry.async("blob") })));
   const output = new JSZip();
-  for (const entry of entries) output.file(entry.name, await entry.async("blob"));
+  for (const { entry, content } of extractedEntries) output.file(entry.name, content);
   const blob = await output.generateAsync({ type: "blob" });
-  return { blob, fileName: `${baseName(file.name)}-extracted.zip`, message: `${entries.length} archive items inspected and repacked.`, details: [humanSize(blob.size)], items: entries.map((entry) => ({ name: entry.name, size: 0 })) };
+  return { blob, fileName: `${baseName(file.name)}-extracted.zip`, message: `${entries.length} archive items inspected and repacked.`, details: [humanSize(blob.size)], items: extractedEntries.map(({ entry, content }) => ({ name: entry.name, size: content.size })) };
 }
 
 async function createZip(files: File[]): Promise<ProcessResult> {
@@ -756,8 +766,9 @@ async function createZip(files: File[]): Promise<ProcessResult> {
 async function inspectZip(file: File): Promise<ProcessResult> {
   const archive = await JSZip.loadAsync(file);
   const entries = Object.values(archive.files).filter((entry) => !entry.dir);
+  const entrySizes = await Promise.all(entries.map(async (entry) => ({ name: entry.name, size: (await entry.async("blob")).size })));
   const text = entries.map((entry) => entry.name).join("\n");
-  return { text, message: `${entries.length} files found in this ZIP archive.`, details: [`${entries.length} files`, humanSize(file.size)], items: entries.map((entry) => ({ name: entry.name, size: 0 })) };
+  return { text, message: `${entries.length} files found in this ZIP archive.`, details: [`${entries.length} files`, humanSize(file.size)], items: entrySizes };
 }
 
 export async function generateQrResult(value: string): Promise<ProcessResult> {
