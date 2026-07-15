@@ -1,5 +1,6 @@
+/* The Vinext local worker cannot satisfy Next's image optimizer without an ASSETS binding. */
+/* eslint-disable @next/next/no-img-element */
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { AppIcon } from "./components/AppIcon";
 import { CategoryIcon } from "./components/CategoryIcon";
@@ -38,7 +39,7 @@ export default function Home() {
           </div>
         </div>
         <div className="hero-art hero-art-image">
-          <Image src="/tool-universe.png" width={1672} height={941} priority alt="Illustrated universe of image, document, media, developer, and calculator tools" />
+          <img src="/tool-universe.png" width={1672} height={941} loading="eager" fetchPriority="high" alt="Illustrated universe of image, document, media, developer, and calculator tools" />
           <div className="hero-art-badge"><AppIcon name="shield" size={22} /><span><strong>{toolRouteCount} useful tools</strong><small>One consistent workspace</small></span></div>
         </div>
       </Reveal>
