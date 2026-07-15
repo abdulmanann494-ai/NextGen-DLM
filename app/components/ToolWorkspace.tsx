@@ -75,6 +75,10 @@ function friendlyFormat(format: string) {
   return normalized ? normalized.toUpperCase() : "FILE";
 }
 
+function previewTitle(category: string) {
+  return ({ image: "Live image preview", pdf: "Document preview", video: "Video preview", audio: "Waveform preview", document: "Document preview", archive: "Archive contents" } as Record<string, string>)[category] ?? "Live preview";
+}
+
 function getYoutubeId(value: string) {
   try {
     const url = new URL(value.trim());
@@ -109,6 +113,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
   const previewUrl = useMemo(() => files[0] ? URL.createObjectURL(files[0]) : "", [files]);
   const activeStep = state === "result" ? 3 : state === "processing" || (tool.mode === "file" && state === "ready") ? 2 : 1;
   const acceptedFormats = (tool.accept ?? "Compatible files").split(",").map(friendlyFormat).slice(0, 6);
+  const totalFileBytes = files.reduce((total, file) => total + file.size, 0);
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
@@ -168,7 +173,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
   const downloadText = () => { if (result?.text) downloadResult({ ...result, blob: new Blob([result.text], { type: "text/plain;charset=utf-8" }), fileName: `${tool.slug}-result.txt` }); };
 
   return (
-    <div className="tool-page page-shell" style={{ "--tool-accent": category.color, "--tool-soft": category.softColor } as React.CSSProperties}>
+    <div className={`tool-page tool-category-${category.slug} page-shell`} style={{ "--tool-accent": category.color, "--tool-soft": category.softColor } as React.CSSProperties}>
       <motion.section className="tool-title-panel" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}>
         <div className="tool-title-copy">
           <span className="tool-title-kicker"><AppIcon name={category.icon} size={17} /> {category.name}<i />Browser workspace</span>
@@ -182,6 +187,8 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
           <span className="tool-visual-chip chip-private"><AppIcon name="shield" size={15} /> Private</span>
         </div>
       </motion.section>
+
+      <ToolQuickStats tool={tool} state={state} files={files} totalFileBytes={totalFileBytes} acceptedFormats={acceptedFormats} />
 
       <section className="workspace-card">
         <WorkflowProgress activeStep={activeStep} structured={tool.mode !== "file"} />
@@ -207,22 +214,14 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
         ) : null}
 
         {tool.mode === "file" && state !== "input" ? (
-          <div className="file-workspace">
-            <div className="workspace-preview-panel">
-              <div className="panel-heading"><span><AppIcon name="file" /> Input preview</span><button type="button" onClick={() => inputRef.current?.click()}><AppIcon name="upload" /> Add {tool.multiple ? "files" : "another"}</button></div>
-              <input ref={inputRef} hidden type="file" accept={tool.accept} multiple={tool.multiple} onChange={(event) => selectFiles(Array.from(event.target.files ?? []))} />
-              <div className="file-preview">
-                {files[0]?.type.startsWith("image/") ? <img src={previewUrl} alt={`Preview of ${files[0].name}`} /> : files[0]?.type.startsWith("video/") ? <video src={previewUrl} controls /> : files[0]?.type.startsWith("audio/") ? <audio src={previewUrl} controls /> : <div className="document-preview"><AppIcon name={getToolIcon(tool)} size={60} /><strong>{files[0]?.name}</strong><span>{files[0] ? formatBytes(files[0].size) : ""}</span></div>}
-              </div>
-              <div className="file-list">{files.map((file) => <motion.div layout key={fileKey(file)}><AppIcon name="fileCheck" /><span><strong>{file.name}</strong><small>{formatBytes(file.size)} · {file.type || "file"}</small></span><button type="button" onClick={() => setFiles((current) => current.filter((item) => fileKey(item) !== fileKey(file)))} aria-label={`Remove ${file.name}`}><AppIcon name="close" /></button></motion.div>)}</div>
-            </div>
+          <div className={`file-workspace state-${state}`}>
             <div className="workspace-settings-panel">
-              <div className="panel-heading"><span><AppIcon name="settings" /> {state === "result" ? "Result" : "Processing settings"}</span><span className="status-chip">{state === "processing" ? "Working" : state === "result" ? "Complete" : "Ready"}</span></div>
+              <div className="panel-heading"><span><b className="panel-step-number">1</b><AppIcon name="settings" /> {state === "result" ? "Output summary" : "Tool controls"}</span><span className="status-chip">{state === "processing" ? "Working" : state === "result" ? "Complete" : "Ready"}</span></div>
               <MotionState stateKey={state}>
                 {state === "result" && result ? (
-                  <div className="result-state"><span className="result-check"><AppIcon name="check" /></span><span className="eyebrow">Processing complete</span><h2>{result.message}</h2>{result.previewUrl && result.blob ? <img className="result-image" src={result.previewUrl} alt="Processed result preview" /> : null}{result.text ? <pre className="result-text-preview">{result.text}</pre> : null}<div className="result-details">{result.details?.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div>{result.items?.length ? <div className="result-items">{result.items.slice(0, 10).map((item) => <span key={item.name}><AppIcon name="file" />{item.name}</span>)}</div> : null}</div>
+                  <div className="completion-rail"><span className="completion-rail-icon"><AppIcon name="check" size={30} /></span><span className="eyebrow">Processing complete</span><h2>Ready to use</h2><p>{result.message}</p><div className="source-summary"><span><AppIcon name="files" /><small>Source</small><strong>{files.length} {files.length === 1 ? "file" : "files"}</strong></span><span><AppIcon name="database" /><small>Input size</small><strong>{formatBytes(totalFileBytes)}</strong></span></div><div className="result-details">{result.details?.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div><div className="completion-privacy"><AppIcon name="shield" /><span><strong>Local-first workflow</strong><small>Your source stays under your control.</small></span></div></div>
                 ) : state === "processing" ? (
-                  <div className="processing-state"><AppIcon name="restart" className="spin" size={38} /><h2>Processing locally…</h2><p>Keep this page open while your browser creates the result.</p><div className="processing-bar"><span /></div></div>
+                  <div className="processing-checklist"><span className="eyebrow">In progress</span><h2>Preparing your output</h2><p>The workspace is applying this tool&apos;s settings.</p><div><span className="done"><AppIcon name="check" />Input checked</span><span className="active"><AppIcon name="magic" />Processing content</span><span><AppIcon name="fileCheck" />Packaging result</span></div><div className="completion-privacy"><AppIcon name="shield" /><span><strong>Keep this tab open</strong><small>The result will appear in the preview.</small></span></div></div>
                 ) : (
                   <div className="settings-stack">
                     {tool.category === "image" ? <label className="range-setting"><span><strong>Output quality</strong><em>{quality}%</em></span><input type="range" min="20" max="100" value={quality} onChange={(event) => setQuality(Number(event.target.value))} /></label> : null}
@@ -237,6 +236,19 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
                   </div>
                 )}
               </MotionState>
+            </div>
+            <div className="workspace-preview-panel">
+              <div className="panel-heading"><span><b className="panel-step-number">2</b><AppIcon name={state === "result" ? "fileCheck" : "file"} /> {state === "result" ? "Finished result" : previewTitle(category.slug)}</span>{state === "ready" ? <button type="button" onClick={() => inputRef.current?.click()}><AppIcon name="upload" /> Add {tool.multiple ? "files" : "another"}</button> : <span className="status-chip">{state === "processing" ? "Live" : "Output"}</span>}</div>
+              <input ref={inputRef} hidden type="file" accept={tool.accept} multiple={tool.multiple} onChange={(event) => selectFiles(Array.from(event.target.files ?? []))} />
+              {state === "result" && result ? (
+                <div className="result-state result-preview-stage"><span className="result-check"><AppIcon name="check" /></span><span className="eyebrow">Your result</span><h2>{result.message}</h2>{result.previewUrl && result.blob ? <img className="result-image" src={result.previewUrl} alt="Processed result preview" /> : null}{result.text ? <pre className="result-text-preview">{result.text}</pre> : null}{result.items?.length ? <div className="result-items">{result.items.slice(0, 10).map((item) => <span key={item.name}><AppIcon name="file" />{item.name}</span>)}</div> : null}{!result.previewUrl && !result.text && !result.items?.length ? <div className="finished-result-art"><AppIcon name={getToolIcon(tool)} size={68} /><i><AppIcon name="check" size={22} /></i></div> : null}</div>
+              ) : state === "processing" ? (
+                <div className="processing-state"><span className="processing-orb"><AppIcon name={getToolIcon(tool)} size={34} /></span><h2>Building the result…</h2><p>Live progress stays visible in this workspace.</p><div className="processing-bar"><span /></div></div>
+              ) : (
+                <><div className={`file-preview preview-${category.slug}`}>
+                  {files[0]?.type.startsWith("image/") ? <img src={previewUrl} alt={`Preview of ${files[0].name}`} /> : files[0]?.type.startsWith("video/") ? <video src={previewUrl} controls /> : files[0]?.type.startsWith("audio/") ? <audio src={previewUrl} controls /> : <div className="document-preview"><AppIcon name={getToolIcon(tool)} size={60} /><strong>{files[0]?.name}</strong><span>{files[0] ? formatBytes(files[0].size) : ""}</span></div>}
+                </div><div className="file-list">{files.map((file) => <motion.div layout key={fileKey(file)}><AppIcon name="fileCheck" /><span><strong>{file.name}</strong><small>{formatBytes(file.size)} · {file.type || "file"}</small></span><button type="button" onClick={() => setFiles((current) => current.filter((item) => fileKey(item) !== fileKey(file)))} aria-label={`Remove ${file.name}`}><AppIcon name="close" /></button></motion.div>)}</div></>
+              )}
             </div>
           </div>
         ) : null}
@@ -254,6 +266,22 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
 
       <section className="tool-confidence-grid"><article><span><AppIcon name="lock" /></span><div><strong>Private by default</strong><small>Compatible files process inside your browser tab.</small></div></article><article><span><AppIcon name="magic" /></span><div><strong>Built for this task</strong><small>No generic settings or confusing extra controls.</small></div></article><article><span><AppIcon name="fileCheck" /></span><div><strong>Result you can use</strong><small>Preview, copy, open, or download in one clear step.</small></div></article></section>
     </div>
+  );
+}
+
+function ToolQuickStats({ tool, state, files, totalFileBytes, acceptedFormats }: { tool: ToolDefinition; state: WorkspaceState; files: File[]; totalFileBytes: number; acceptedFormats: string[] }) {
+  const inputValue = tool.mode === "file"
+    ? files.length ? `${files.length} ${files.length === 1 ? "file" : "files"} · ${formatBytes(totalFileBytes)}` : acceptedFormats.slice(0, 3).join(" · ")
+    : tool.mode === "url" ? "Public URL" : tool.mode === "text" ? "Text or code" : "Guided details";
+  const statusValue = state === "result" ? "Result ready" : state === "processing" ? "Working now" : state === "ready" ? "Ready to run" : "Waiting for input";
+  const outputValue = tool.mode === "file" ? "Preview + download" : "Preview + copy";
+  return (
+    <section className="tool-quick-stats" aria-label="Tool workspace summary">
+      <article><span><AppIcon name="file" /></span><div><small>Input</small><strong>{inputValue}</strong></div></article>
+      <article><span><AppIcon name="magic" /></span><div><small>Status</small><strong>{statusValue}</strong></div></article>
+      <article><span><AppIcon name="shield" /></span><div><small>Processing</small><strong>Private by design</strong></div></article>
+      <article><span><AppIcon name="download" /></span><div><small>Output</small><strong>{outputValue}</strong></div></article>
+    </section>
   );
 }
 
@@ -285,7 +313,7 @@ function StructuredWorkspace({ tool, state, values, updateValue, result, copied,
   return (
     <div className={isText ? "structured-workspace text-workspace" : "structured-workspace"}>
       <div className="structured-input-panel">
-        <div className="panel-heading"><span><AppIcon name="settings" /> {isText ? "Input" : tool.mode === "url" ? "Web address" : "Details"}</span><span className="status-chip">Ready</span></div>
+        <div className="panel-heading"><span><b className="panel-step-number">1</b><AppIcon name="settings" /> {isText ? "Input" : tool.mode === "url" ? "Web address" : "Details"}</span><span className="status-chip">Ready</span></div>
         {isText ? <textarea value={String(values.input ?? "")} onChange={(event) => updateValue("input", event.target.value)} aria-label={`${tool.title} input`} spellCheck={false} /> : null}
         {tool.mode === "url" ? <label className="large-field"><span>{operation === "youtube-thumbnail" ? "YouTube video URL" : "Webpage URL"}</span><input type="url" value={String(values.input ?? "")} onChange={(event) => updateValue("input", event.target.value)} /></label> : null}
         {tool.fields?.length ? <GenericFields fields={tool.fields} values={values} updateValue={updateValue} /> : null}
@@ -299,7 +327,7 @@ function StructuredWorkspace({ tool, state, values, updateValue, result, copied,
         {operation === "json-format" ? <label className="toggle-field"><input type="checkbox" checked={Boolean(values.minified)} onChange={(event) => updateValue("minified", event.target.checked)} /><span>Create minified JSON</span></label> : null}
       </div>
       <div className="structured-output-panel">
-        <div className="panel-heading"><span><AppIcon name="fileCheck" /> Result</span>{result?.text ? <button type="button" onClick={copyResult}><AppIcon name="clipboard" />{copied ? "Copied" : "Copy"}</button> : null}</div>
+        <div className="panel-heading"><span><b className="panel-step-number">2</b><AppIcon name="fileCheck" /> Live result</span>{result?.text ? <button type="button" onClick={copyResult}><AppIcon name="clipboard" />{copied ? "Copied" : "Copy"}</button> : null}</div>
         <MotionState stateKey={state}>
           {state === "processing" ? <div className="processing-state"><span className="processing-orb"><AppIcon name="magic" size={34} /></span><h2>Creating your result…</h2><p>The tool is checking your input and preparing a useful output.</p><div className="processing-bar"><span /></div></div> : result ? <div className="structured-result"><span className="result-check"><AppIcon name="check" /></span><h2>{result.message}</h2>{result.previewUrl && operation === "qr" ? <img className="result-image" src={result.previewUrl} alt="Generated QR code" /> : null}{result.previewUrl && operation === "youtube-thumbnail" ? <img className="thumbnail-result" src={result.previewUrl} alt="YouTube thumbnail" /> : null}{result.text ? <pre>{result.text}</pre> : null}<div className="result-details">{result.details?.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div> : <div className="empty-result"><div className="empty-result-visual"><span><AppIcon name={getToolIcon(tool)} size={42} /></span><i><AppIcon name="magic" size={19} /></i><b><AppIcon name="fileCheck" size={18} /></b></div><span className="eyebrow">Live preview</span><h2>Your result will appear here</h2><p>Review your input, then run the tool to see the finished result.</p></div>}
         </MotionState>
