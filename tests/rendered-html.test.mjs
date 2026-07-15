@@ -23,7 +23,7 @@ test("renders the completed branded homepage", async () => {
   assert.match(html, /Nextgen Dlm/);
   assert.match(html, /Useful Tools/);
   assert.match(html, /Everything useful, neatly organized/);
-  assert.match(html, /137<!-- --> useful tools/);
+  assert.match(html, /145<!-- --> useful tools/);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton|Starter Project/);
 });
 
@@ -33,10 +33,10 @@ test("serves every category and configured tool route", async () => {
   const catalog = await catalogResponse.json();
   assert.equal(catalog.ok, true);
   assert.equal(catalog.categoryCount, 10);
-  assert.equal(catalog.distinctToolCount, 136);
-  assert.equal(catalog.tools.length, 137);
+  assert.equal(catalog.distinctToolCount, 144);
+  assert.equal(catalog.tools.length, 145);
   assert.ok(catalog.tools.length >= 108, "catalog must add at least 40 routes to the prior 68-tool baseline");
-  for (const slug of ["image-upscaler", "flatten-pdf", "ringtone-maker", "jwt-decoder", "loan-calculator", "viral-hook-generator", "zip-creator"]) {
+  for (const slug of ["image-upscaler", "flatten-pdf", "ringtone-maker", "jwt-decoder", "loan-calculator", "viral-hook-generator", "zip-creator", "youtube-video-preview", "youtube-timestamp-link", "instagram-embed-generator", "tiktok-embed-generator", "x-post-embed-generator", "facebook-post-embed-generator"]) {
     assert.ok(catalog.tools.some((tool) => tool.slug === slug), `${slug} is missing from the catalog`);
   }
 
@@ -98,6 +98,30 @@ test("new document, developer, calculator, and social operations return real res
   }
 });
 
+test("public media and social link backends validate and create usable results", async () => {
+  const cases = [
+    { operation: "youtube-timestamp-link", values: { url: "https://www.youtube.com/shorts/dQw4w9WgXcQ", minutes: 1, seconds: 30 }, pattern: /youtu\.be\/dQw4w9WgXcQ\?t=90/ },
+    { operation: "instagram-link-clean", values: { url: "https://www.instagram.com/reel/Example123/?igsh=tracking" }, pattern: /^https:\/\/www\.instagram\.com\/reel\/Example123\/$/ },
+    { operation: "instagram-embed", values: { url: "https://www.instagram.com/p/Example123/" }, pattern: /instagram-media/ },
+    { operation: "tiktok-embed", values: { url: "https://www.tiktok.com/@tiktok/video/7106594312292453675" }, pattern: /data-video-id="7106594312292453675"/ },
+    { operation: "x-embed", values: { url: "https://twitter.com/X/status/1796224003395506513?s=20" }, pattern: /platform\.twitter\.com\/widgets\.js/ },
+    { operation: "facebook-embed", values: { url: "https://www.facebook.com/Meta/posts/10100000000000000" }, pattern: /facebook\.com\/plugins\/post\.php/ },
+    { operation: "social-share-link", values: { url: "https://example.com/useful-tool", message: "Useful tool", platform: "linkedin" }, pattern: /linkedin\.com\/sharing\/share-offsite/ },
+  ];
+  for (const item of cases) {
+    const response = await request("/api/process", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(item) });
+    assert.equal(response.status, 200, `${item.operation} returned ${response.status}`);
+    const payload = await response.json();
+    assert.equal(payload.ok, true);
+    assert.match(payload.text, item.pattern);
+  }
+
+  const invalidPreview = await request("/api/youtube-preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url: "https://example.com/not-youtube" }) });
+  assert.equal(invalidPreview.status, 400);
+  const invalidThumbnail = await request("/api/youtube-thumbnail?id=not-valid");
+  assert.equal(invalidThumbnail.status, 400);
+});
+
 test("uses bundled Iconify icons, Inter Tight, Motion, and original artwork", async () => {
   const [packageJson, iconData, layout, artwork] = await Promise.all([
     readFile(new URL("../package.json", import.meta.url), "utf8"),
@@ -149,9 +173,11 @@ test("publishes a complete XML sitemap and robots file", async () => {
   assert.match(sitemap.headers.get("content-type") ?? "", /application\/xml/);
   const xml = await sitemap.text();
   assert.match(xml, /<urlset/);
-  assert.equal((xml.match(/<url>/g) ?? []).length, 155);
+  assert.equal((xml.match(/<url>/g) ?? []).length, 163);
   assert.match(xml, /\/tools\/image\/compress-image<\/loc>/);
   assert.match(xml, /\/tools\/social\/viral-hook-generator<\/loc>/);
+  assert.match(xml, /\/tools\/video\/youtube-video-preview<\/loc>/);
+  assert.match(xml, /\/tools\/social\/instagram-embed-generator<\/loc>/);
   assert.match(xml, /\/tools\/calculators\/loan-calculator<\/loc>/);
   assert.match(xml, /\/blog\/zip-vs-7z<\/loc>/);
 

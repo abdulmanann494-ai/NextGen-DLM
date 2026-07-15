@@ -7,6 +7,7 @@ import { DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { ToolCategory, ToolDefinition, ToolField } from "../data/tools";
 import { getToolIcon } from "../data/tools";
 import { downloadResult, generateQrResult, processLocalFiles, ProcessResult } from "../lib/clientProcessors";
+import { getYoutubeId } from "../lib/socialUrls";
 import { AppIcon } from "./AppIcon";
 import { MotionState } from "./MotionSystem";
 
@@ -63,7 +64,7 @@ function defaultValues(tool: ToolDefinition): Values {
   if (tool.operation === "unit") return { ...base, value: 1, from: "m", to: "ft" };
   if (tool.operation === "password") return { ...base, length: 20 };
   if (tool.operation === "invoice") return { ...base, business: "Nextgen Studio", client: "Sample Client", description: "Design and development services", amount: 1250, dueDate: iso(new Date(today.getTime() + 14 * 86_400_000)) };
-  if (tool.operation === "youtube-thumbnail") return { ...base, input: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" };
+  if (["youtube-thumbnail", "youtube-video-preview"].includes(tool.operation)) return { ...base, input: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" };
   if (tool.operation === "webpage-to-pdf") return { ...base, input: "https://example.com" };
   return base;
 }
@@ -214,15 +215,6 @@ function previewPanelTitle(tool: ToolDefinition, state: WorkspaceState) {
   return previewTitle(tool.category);
 }
 
-function getYoutubeId(value: string) {
-  try {
-    const url = new URL(value.trim());
-    if (url.hostname.includes("youtu.be")) return url.pathname.split("/").filter(Boolean)[0];
-    if (url.hostname.includes("youtube.com")) return url.searchParams.get("v") || url.pathname.split("/").filter(Boolean).pop();
-  } catch { return null; }
-  return null;
-}
-
 function createInvoice(values: Values): ProcessResult {
   const safe = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[character]!));
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Invoice</title><style>body{font:16px Arial;color:#0b1735;max-width:800px;margin:50px auto;padding:32px}header{display:flex;justify-content:space-between;border-bottom:3px solid #0aa36c;padding-bottom:24px}h1{font-size:42px;margin:0;color:#0aa36c}.card{background:#f3fbf7;padding:24px;border-radius:14px;margin:28px 0}table{width:100%;border-collapse:collapse}td,th{padding:14px;border-bottom:1px solid #dce8e3;text-align:left}.total{text-align:right;font-size:28px;font-weight:700;margin-top:24px}</style></head><body><header><div><h1>INVOICE</h1><p>${safe(values.business)}</p></div><div><strong>Due</strong><p>${safe(values.dueDate)}</p></div></header><div class="card"><strong>Bill to</strong><p>${safe(values.client)}</p></div><table><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody><tr><td>${safe(values.description)}</td><td>$${Number(values.amount || 0).toFixed(2)}</td></tr></tbody></table><p class="total">Total: $${Number(values.amount || 0).toFixed(2)}</p><p>Created privately with Nextgen DLM.</p></body></html>`;
@@ -252,6 +244,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
   const totalFileBytes = files.reduce((total, file) => total + file.size, 0);
 
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+  useEffect(() => () => { if (result?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(result.previewUrl); }, [result]);
 
   const selectFiles = (selected: File[]) => {
     const normalized = tool.multiple ? selected : selected.slice(0, 1);
@@ -276,14 +269,22 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
     if (tool.operation === "youtube-thumbnail") {
       const id = getYoutubeId(String(values.input || ""));
       if (!id) throw new Error("Enter a valid YouTube video URL.");
-      const url = `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
-      return { previewUrl: url, fileName: `${id}-thumbnail.jpg`, message: "The public video thumbnail is ready.", details: ["Maximum available resolution", "Open or save the image from the preview"] } satisfies ProcessResult;
+      const response = await fetch(`/api/youtube-thumbnail?id=${encodeURIComponent(id)}`);
+      if (!response.ok) { const payload = await response.json().catch(() => null) as { error?: string } | null; throw new Error(payload?.error || "The public thumbnail could not be downloaded."); }
+      const blob = await response.blob();
+      return { blob, previewUrl: URL.createObjectURL(blob), fileName: `youtube-${id}-thumbnail.jpg`, message: "The public video thumbnail is ready.", details: ["Best available resolution", "Real downloadable JPG", "Fetched by the website backend"] } satisfies ProcessResult;
+    }
+    if (tool.operation === "youtube-video-preview") {
+      const response = await fetch("/api/youtube-preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: values.input }) });
+      const payload = await response.json() as { ok: boolean; text?: string; details?: string[]; previewUrl?: string; data?: Record<string, unknown>; error?: string };
+      if (!response.ok || !payload.ok) throw new Error(payload.error || "The video preview could not be loaded.");
+      return { text: payload.text, previewUrl: payload.previewUrl, message: "Official YouTube preview ready.", details: payload.details, data: payload.data } satisfies ProcessResult;
     }
     const response = await fetch("/api/process", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: tool.operation, values }) });
-    const payload = await response.json() as { ok: boolean; text?: string; details?: string[]; error?: string; fileName?: string; mimeType?: string };
+    const payload = await response.json() as { ok: boolean; text?: string; details?: string[]; data?: Record<string, unknown>; error?: string; fileName?: string; mimeType?: string };
     if (!response.ok || !payload.ok) throw new Error(payload.error || "The tool could not process this input.");
     const blob = payload.text && payload.fileName ? new Blob([payload.text], { type: payload.mimeType || "text/plain;charset=utf-8" }) : undefined;
-    return { text: payload.text, blob, fileName: payload.fileName, message: "Your result is ready.", details: payload.details } satisfies ProcessResult;
+    return { text: payload.text, blob, fileName: payload.fileName, message: "Your result is ready.", details: payload.details, data: payload.data } satisfies ProcessResult;
   };
 
   const runTool = async () => {
@@ -598,6 +599,11 @@ function GenericFields({ fields, values, updateValue }: { fields: ToolField[]; v
 
 function titleLabel(value: string) { return value.replace(/[-_]/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()); }
 
+function urlFieldLabel(operation: string) {
+  if (["youtube-thumbnail", "youtube-video-preview"].includes(operation)) return "YouTube video, Short, or live URL";
+  return "Webpage URL";
+}
+
 function StructuredWorkspace({ tool, state, values, updateValue, result, copied, copyResult }: { tool: ToolDefinition; state: WorkspaceState; values: Values; updateValue: (name: string, value: string | number | boolean) => void; result: ProcessResult | null; copied: boolean; copyResult: () => void }) {
   const operation = tool.operation;
   const isText = tool.mode === "text";
@@ -606,7 +612,7 @@ function StructuredWorkspace({ tool, state, values, updateValue, result, copied,
       <div className="structured-input-panel">
         <div className="panel-heading"><span><b className="panel-step-number">1</b><AppIcon name="settings" /> {isText ? "Input" : tool.mode === "url" ? "Web address" : "Details"}</span><span className="status-chip">Ready</span></div>
         {isText ? <textarea value={String(values.input ?? "")} onChange={(event) => updateValue("input", event.target.value)} aria-label={`${tool.title} input`} spellCheck={false} /> : null}
-        {tool.mode === "url" ? <label className="large-field"><span>{operation === "youtube-thumbnail" ? "YouTube video URL" : "Webpage URL"}</span><input type="url" value={String(values.input ?? "")} onChange={(event) => updateValue("input", event.target.value)} /></label> : null}
+        {tool.mode === "url" ? <label className="large-field"><span>{urlFieldLabel(operation)}</span><input type="url" value={String(values.input ?? "")} onChange={(event) => updateValue("input", event.target.value)} /></label> : null}
         {tool.fields?.length ? <GenericFields fields={tool.fields} values={values} updateValue={updateValue} /> : null}
         {operation === "age" ? <><label className="large-field"><span>Date of birth</span><input type="date" value={String(values.birthDate)} onChange={(event) => updateValue("birthDate", event.target.value)} /></label><label className="large-field"><span>Calculate as of</span><input type="date" value={String(values.targetDate)} onChange={(event) => updateValue("targetDate", event.target.value)} /></label></> : null}
         {operation === "percentage" ? <div className="field-row"><label className="large-field"><span>Value</span><input type="number" value={Number(values.value)} onChange={(event) => updateValue("value", Number(event.target.value))} /></label><label className="large-field"><span>Percentage</span><input type="number" value={Number(values.percent)} onChange={(event) => updateValue("percent", Number(event.target.value))} /></label></div> : null}
@@ -637,6 +643,12 @@ function StructuredReferenceResult({ tool, result }: { tool: ToolDefinition; res
   const details = result.details ?? [];
   if (tool.operation === "qr" && result.previewUrl) return <div className="qr-result-studio"><div className="qr-frame"><img src={result.previewUrl} alt="Generated QR code" /></div><span className="eyebrow">Scan-ready result</span><h2>Your QR code is ready</h2><p>Use the crisp code in print or digital layouts.</p><div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div>;
   if (tool.operation === "youtube-thumbnail" && result.previewUrl) return <div className="thumbnail-result-studio"><img src={result.previewUrl} alt="YouTube thumbnail" /><div><span><AppIcon name="check" />Maximum available resolution</span><strong>Public thumbnail ready</strong></div></div>;
+  if (tool.operation === "youtube-video-preview" && result.previewUrl) {
+    const watchUrl = typeof result.data?.watchUrl === "string" ? result.data.watchUrl : "https://www.youtube.com";
+    return <div className="youtube-preview-studio"><div className="youtube-preview-image"><img src={result.previewUrl} alt="YouTube video thumbnail" /><span><AppIcon name="video-frame-play-horizontal-bold-duotone" size={34} /></span></div><div className="youtube-preview-copy"><span className="eyebrow">Official public preview</span><h2>{text}</h2><p>{details[0]}</p><div className="result-details">{details.slice(1).map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div><a href={watchUrl} target="_blank" rel="noreferrer">Watch on YouTube <AppIcon name="arrowRight" /></a></div></div>;
+  }
+  if (["instagram-embed", "tiktok-embed", "x-embed", "facebook-embed"].includes(tool.operation)) return <div className="embed-result-studio"><header><span><AppIcon name={getToolIcon(tool)} size={34} /><span><small>Validated public URL</small><strong>{String(result.data?.platform ?? "Social")} embed is ready</strong></span></span><em><AppIcon name="check" />Valid</em></header><CodeResult text={text} /><div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div>;
+  if (["instagram-link-clean", "social-share-link", "youtube-timestamp-link"].includes(tool.operation)) return <div className="link-result-studio"><span className="link-result-icon"><AppIcon name="link-circle-bold-duotone" size={42} /></span><span className="eyebrow">Clean link ready</span><h2>{tool.title}</h2><a href={text} target="_blank" rel="noreferrer">{text}</a><div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div>;
   if (tool.category === "calculators") {
     const ageParts = tool.operation === "age" ? text.match(/(\d+) years, (\d+) months, (\d+) days/) : null;
     return <div className="calculator-result-studio"><span className="eyebrow">Calculated result</span>{ageParts ? <div className="age-result-row"><span><AppIcon name="calendar-bold-duotone" /><b>{ageParts[1]}</b><small>Years</small></span><i>•</i><span><AppIcon name="calendar-bold-duotone" /><b>{ageParts[2]}</b><small>Months</small></span><i>•</i><span><AppIcon name="calendar-bold-duotone" /><b>{ageParts[3]}</b><small>Days</small></span></div> : <div className="calculator-hero-result"><AppIcon name={getToolIcon(tool)} size={46} /><strong>{text}</strong></div>}<div className="calculator-detail-grid">{details.map((detail, index) => <span key={detail}><AppIcon name={index === 0 ? "chart-square-bold-duotone" : index === 1 ? "clock-circle-bold-duotone" : "check"} /><small>Insight {index + 1}</small><strong>{detail}</strong></span>)}</div><div className="calculation-note"><AppIcon name="shield" />Calculated privately in your browser session.</div></div>;
@@ -652,6 +664,8 @@ function StructuredReferenceResult({ tool, result }: { tool: ToolDefinition; res
 }
 
 function StructuredEmptyReference({ tool, values }: { tool: ToolDefinition; values: Values }) {
+  if (["youtube-thumbnail", "youtube-video-preview"].includes(tool.operation)) return <div className="youtube-empty-studio"><div className="youtube-empty-player"><span><AppIcon name="video-frame-play-horizontal-bold-duotone" size={44} /></span><i /><b /></div><span className="eyebrow">Official video details</span><h2>Paste a YouTube URL to begin</h2><p>Preview the public thumbnail and metadata without copying the video file.</p></div>;
+  if (["instagram-embed", "tiktok-embed", "x-embed", "facebook-embed"].includes(tool.operation)) return <div className="embed-empty-studio"><div className="embed-browser"><header><i /><i /><i /><b /></header><main><AppIcon name={getToolIcon(tool)} size={46} /><span /><span /><span /></main></div><span className="eyebrow">Public content embed</span><h2>Your validated embed code will appear here</h2><p>Only public posts supported by the platform can render.</p></div>;
   if (tool.category === "calculators") return <div className="calculator-empty-studio"><div className="calculator-ghost-result"><AppIcon name={getToolIcon(tool)} size={52} /><span><i /><i /><i /></span></div><span className="eyebrow">Live calculation dashboard</span><h2>Your exact result will appear here</h2><p>Complete the fields and calculate to reveal the full breakdown.</p><div className="calculator-detail-grid ghost"><span /><span /><span /></div></div>;
   if (tool.category === "social") return <div className="social-empty-studio"><div className="phone-preview"><header><span>N</span><i /><i /></header><main><b /><b /><b /><small /></main><footer><i /><i /><i /></footer></div><span className="eyebrow">Platform-ready preview</span><h2>See the finished post here</h2></div>;
   if (tool.category === "developer" || ["csv-to-json", "json-to-csv", "markdown-to-html"].includes(tool.operation)) return <div className="developer-empty-studio"><div className="validity-banner muted"><AppIcon name="code-square-bold-duotone" />Output workspace</div><div className="ghost-code-lines">{Array.from({ length: 12 }, (_, index) => <span key={index}><i>{index + 1}</i><b style={{ width: `${38 + (index * 17) % 48}%` }} /></span>)}</div><small>Run {tool.title.toLowerCase()} to populate this editor.</small></div>;

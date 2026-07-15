@@ -141,6 +141,10 @@ const videoTools = makeTools("video", "file", [
 ], { accept: "video/*" });
 
 videoTools.push({ slug: "youtube-thumbnail", category: "video", title: "YouTube Thumbnail", description: "Preview the public thumbnail for a YouTube video.", mode: "url", operation: "youtube-thumbnail", action: "Get Thumbnail", featured: true });
+videoTools.push(
+  { slug: "youtube-video-preview", category: "video", title: "YouTube Video Preview", description: "Check official public video details, channel, thumbnail, and embed availability.", mode: "url", operation: "youtube-video-preview", action: "Preview Video", featured: true },
+  { slug: "youtube-timestamp-link", category: "video", title: "YouTube Timestamp Link", description: "Create a clean YouTube link that opens at an exact time.", mode: "form", operation: "youtube-timestamp-link", action: "Build Timestamp Link", fields: [{ name: "url", label: "YouTube video URL", type: "url", defaultValue: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }, { name: "minutes", label: "Minutes", type: "number", defaultValue: 1, min: 0 }, { name: "seconds", label: "Seconds", type: "number", defaultValue: 30, min: 0, max: 59 }] },
+);
 
 const audioTools = makeTools("audio", "file", [
   ["compress-audio", "Audio Compressor", "Create a compact 22 kHz mono WAV copy.", "audio-compress", "Compress Audio"],
@@ -255,6 +259,17 @@ socialTools.push(
   ]),
 );
 
+socialTools.push(
+  ...makeTools("social", "form", [
+    ["instagram-embed-generator", "Instagram Embed Generator", "Create official-style embed code for a public Instagram post or reel.", "instagram-embed", "Generate Embed", { fields: [{ name: "url", label: "Public post or reel URL", type: "url", defaultValue: "https://www.instagram.com/p/C8example/" }] }],
+    ["instagram-link-cleaner", "Instagram Link Cleaner", "Remove tracking parameters and normalize a public Instagram post or reel link.", "instagram-link-clean", "Clean Instagram Link", { fields: [{ name: "url", label: "Instagram post or reel URL", type: "url", defaultValue: "https://www.instagram.com/reel/C8example/?igsh=tracking" }] }],
+    ["tiktok-embed-generator", "TikTok Embed Generator", "Create ready-to-paste embed code for a public TikTok video.", "tiktok-embed", "Generate Embed", { fields: [{ name: "url", label: "Public TikTok video URL", type: "url", defaultValue: "https://www.tiktok.com/@tiktok/video/7106594312292453675" }] }],
+    ["x-post-embed-generator", "X Post Embed Generator", "Create ready-to-paste embed markup for a public X post.", "x-embed", "Generate Embed", { fields: [{ name: "url", label: "Public X post URL", type: "url", defaultValue: "https://x.com/X/status/1796224003395506513" }] }],
+    ["facebook-post-embed-generator", "Facebook Post Embed Generator", "Create Facebook's public post plugin iframe code from a post URL.", "facebook-embed", "Generate Embed", { fields: [{ name: "url", label: "Public Facebook post URL", type: "url", defaultValue: "https://www.facebook.com/Meta/posts/10100000000000000" }] }],
+    ["social-share-link-generator", "Social Share Link Generator", "Build encoded share links for X, Facebook, LinkedIn, Reddit, or WhatsApp.", "social-share-link", "Build Share Link", { fields: [{ name: "url", label: "Page URL", type: "url", defaultValue: "https://example.com/useful-tool" }, { name: "message", label: "Share message", type: "text", defaultValue: "A useful tool worth sharing" }, { name: "platform", label: "Platform", type: "select", defaultValue: "x", options: ["x", "facebook", "linkedin", "reddit", "whatsapp"] }] }],
+  ]),
+);
+
 const archiveTools = makeTools("archive", "file", [
   ["zip-extractor", "ZIP Extractor", "Inspect and extract ZIP contents directly in your browser.", "zip-extract", "Extract ZIP", { accept: ".zip,application/zip" }],
   ["zip-creator", "ZIP Creator", "Combine multiple files into one downloadable ZIP archive.", "zip-create", "Create ZIP", { accept: "*/*", multiple: true }],
@@ -295,6 +310,7 @@ const toolIconRules: Array<[RegExp, string]> = [
   [/sort|duplicate|line|case|slug|extract|frequency|density|diff|emoji/i, "text-field-focus-bold-duotone"],
   [/calculator|percentage|loan|interest|tip|discount|vat|fuel|calorie|bmi|pace|unit/i, "calculator-bold-duotone"],
   [/invoice|money|cost/i, "bill-list-bold-duotone"],
+  [/instagram|tiktok|facebook|x-post|embed/i, "smartphone-2-bold-duotone"],
   [/hashtag|caption|social|bio|tweet|linkedin|viral|username/i, "hashtag-square-bold-duotone"],
   [/whatsapp|chat/i, "chat-round-dots-bold-duotone"],
   [/utm|link/i, "link-circle-bold-duotone"],

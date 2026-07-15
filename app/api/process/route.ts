@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getYoutubeId, normalizeFacebookUrl, normalizeInstagramUrl, normalizeTikTokUrl, normalizeXPostUrl, requireHttpsUrl } from "../../lib/socialUrls";
 
 type Values = Record<string, string | number | boolean | undefined>;
 type OperationResult = { text: string; details?: string[]; data?: unknown; fileName?: string; mimeType?: string };
@@ -484,6 +485,55 @@ async function processOperation(operation: string, values: Values): Promise<Oper
       if (end < start) end += 24 * 60;
       const duration = end - start;
       return { text: `${Math.floor(duration / 60)} hours ${duration % 60} minutes`, details: [`${duration} total minutes`, end >= 24 * 60 ? "Ends the next day" : "Same-day duration"] };
+    }
+    case "youtube-timestamp-link": {
+      const id = getYoutubeId(asText(values.url));
+      if (!id) throw new Error("Enter a valid YouTube video, Short, or live URL.");
+      const minutes = Math.max(0, Math.floor(asNumber(values.minutes || 0, "minutes")));
+      const seconds = Math.max(0, Math.floor(asNumber(values.seconds || 0, "seconds")));
+      const total = minutes * 60 + seconds;
+      const text = `https://youtu.be/${id}?t=${total}`;
+      return { text, details: [`Starts at ${minutes}:${String(seconds).padStart(2, "0")}`, `${total} seconds`, "Works on web and mobile"], data: { videoId: id, seconds: total, watchUrl: text } };
+    }
+    case "instagram-link-clean": {
+      const text = normalizeInstagramUrl(values.url);
+      return { text, details: ["Tracking parameters removed", "Canonical Instagram URL", "Ready to copy"], data: { platform: "Instagram", url: text } };
+    }
+    case "instagram-embed": {
+      const url = normalizeInstagramUrl(values.url);
+      const text = `<blockquote class="instagram-media" data-instgrm-permalink="${escapeHtml(url)}" data-instgrm-version="14"></blockquote>\n<script async src="https://www.instagram.com/embed.js"></script>`;
+      return { text, details: ["Public posts and reels only", "Official Instagram embed script", "Paste into an HTML page"], data: { platform: "Instagram", url } };
+    }
+    case "tiktok-embed": {
+      const url = normalizeTikTokUrl(values.url);
+      const videoId = url.split("/").pop()!;
+      const text = `<blockquote class="tiktok-embed" cite="${escapeHtml(url)}" data-video-id="${videoId}"><section></section></blockquote>\n<script async src="https://www.tiktok.com/embed.js"></script>`;
+      return { text, details: ["Public videos only", "Official TikTok embed script", "Responsive embed markup"], data: { platform: "TikTok", url } };
+    }
+    case "x-embed": {
+      const url = normalizeXPostUrl(values.url);
+      const text = `<blockquote class="twitter-tweet"><a href="${escapeHtml(url)}"></a></blockquote>\n<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>`;
+      return { text, details: ["Public posts only", "Official X widgets script", "Paste into an HTML page"], data: { platform: "X", url } };
+    }
+    case "facebook-embed": {
+      const url = normalizeFacebookUrl(values.url);
+      const plugin = `https://www.facebook.com/plugins/post.php?href=${encodeURIComponent(url)}&show_text=true&width=500`;
+      const text = `<iframe src="${escapeHtml(plugin)}" width="500" height="680" style="border:none;overflow:hidden" scrolling="no" frameborder="0" allowfullscreen="true" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"></iframe>`;
+      return { text, details: ["Public Facebook posts only", "Official post plugin URL", "500px responsive container recommended"], data: { platform: "Facebook", url } };
+    }
+    case "social-share-link": {
+      const url = requireHttpsUrl(values.url, "page URL").toString();
+      const message = asText(values.message).trim();
+      const platform = asText(values.platform) || "x";
+      const links: Record<string, string> = {
+        x: `https://x.com/intent/post?text=${encodeURIComponent(message)}&url=${encodeURIComponent(url)}`,
+        facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
+        linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
+        reddit: `https://www.reddit.com/submit?url=${encodeURIComponent(url)}&title=${encodeURIComponent(message)}`,
+        whatsapp: `https://wa.me/?text=${encodeURIComponent(`${message} ${url}`.trim())}`,
+      };
+      if (!links[platform]) throw new Error("Choose a supported sharing platform.");
+      return { text: links[platform], details: [`Built for ${titleCase(platform)}`, "URL safely encoded", "Ready to open or copy"], data: { platform, url } };
     }
     case "tweet-counter": {
       const remaining = 280 - [...input].length;

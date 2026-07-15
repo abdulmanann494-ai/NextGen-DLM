@@ -13,6 +13,7 @@ export type ProcessResult = {
   message: string;
   details?: string[];
   items?: { name: string; size: number }[];
+  data?: Record<string, unknown>;
 };
 
 export type ProcessOptions = {
