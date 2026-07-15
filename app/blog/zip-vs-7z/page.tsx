@@ -1,6 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, FileArchive, ShieldCheck, X } from "lucide-react";
+import { AppIcon } from "../../components/AppIcon";
+
+const ArrowLeft = () => <AppIcon name="arrowLeft" />;
+const ArrowRight = () => <AppIcon name="arrowRight" />;
+const Check = () => <AppIcon name="check" />;
+const FileArchive = () => <AppIcon name="archive" />;
+const ShieldCheck = () => <AppIcon name="shield" />;
+const X = () => <AppIcon name="close" />;
 
 export const metadata: Metadata = { title: "ZIP vs 7z: Which Format Should You Use?", description: "Compare ZIP and 7z compatibility, compression, encryption, and everyday use cases." };
 

@@ -1,6 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Clock3, FileArchive, FileImage, FileText, Search, ShieldCheck, Sparkles } from "lucide-react";
+import { AppIcon } from "../components/AppIcon";
+
+const ArrowRight = () => <AppIcon name="arrowRight" />;
+const Clock3 = () => <AppIcon name="clock-circle-bold-duotone" />;
+const FileArchive = () => <AppIcon name="archive" />;
+const FileImage = () => <AppIcon name="gallery-wide-bold-duotone" />;
+const FileText = () => <AppIcon name="document-text-bold-duotone" />;
+const Search = () => <AppIcon name="search" />;
+const ShieldCheck = () => <AppIcon name="shield" />;
+const Sparkles = () => <AppIcon name="sparkle" />;
 
 export const metadata: Metadata = { title: "Blog", description: "Practical guides for file formats, browser tools, compression, and privacy." };
 

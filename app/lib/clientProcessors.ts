@@ -1,7 +1,7 @@
 "use client";
 
 import JSZip from "jszip";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { degrees, PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import QRCode from "qrcode";
 import type { ToolDefinition } from "../data/tools";
 
@@ -23,6 +23,7 @@ export type ProcessOptions = {
   speed?: number;
   trimSeconds?: number;
   note?: string;
+  volume?: number;
 };
 
 function baseName(name: string) {
@@ -116,12 +117,19 @@ async function drawImageResult(files: File[], operation: string, options: Proces
     const rows = Math.ceil(bitmaps.length / columns);
     width = cell * columns;
     height = cell * rows;
+  } else if (operation === "rotate-image") {
+    [width, height] = [height, width];
+  } else if (operation === "upscale-image") {
+    width = Math.min(8000, source.width * 2);
+    height = Math.min(8000, source.height * 2);
   }
 
   canvas.width = width;
   canvas.height = height;
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, width, height);
+  if (operation !== "round-corners") {
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+  }
 
   if (operation === "collage") {
     const columns = Math.min(2, bitmaps.length);
@@ -141,8 +149,51 @@ async function drawImageResult(files: File[], operation: string, options: Proces
     const drawWidth = source.width * ratio;
     const drawHeight = source.height * ratio;
     context.drawImage(source, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
-  } else {
+  } else if (operation === "rotate-image") {
+    context.save();
+    context.translate(width / 2, height / 2);
+    context.rotate(Math.PI / 2);
+    context.drawImage(source, -source.width / 2, -source.height / 2);
+    context.restore();
+  } else if (operation === "flip-image") {
+    context.save();
+    context.translate(width, 0);
+    context.scale(-1, 1);
     context.drawImage(source, 0, 0, width, height);
+    context.restore();
+  } else if (operation === "pixelate-image") {
+    const pixelWidth = Math.max(16, Math.round(width / 28));
+    const pixelHeight = Math.max(16, Math.round(height / 28));
+    const buffer = document.createElement("canvas");
+    buffer.width = pixelWidth;
+    buffer.height = pixelHeight;
+    const bufferContext = buffer.getContext("2d");
+    if (!bufferContext) throw new Error("Canvas processing is unavailable.");
+    bufferContext.drawImage(source, 0, 0, pixelWidth, pixelHeight);
+    context.imageSmoothingEnabled = false;
+    context.drawImage(buffer, 0, 0, width, height);
+  } else if (operation === "round-corners") {
+    const radius = Math.max(18, Math.min(width, height) * 0.12);
+    context.save();
+    context.beginPath();
+    context.moveTo(radius, 0);
+    context.lineTo(width - radius, 0);
+    context.quadraticCurveTo(width, 0, width, radius);
+    context.lineTo(width, height - radius);
+    context.quadraticCurveTo(width, height, width - radius, height);
+    context.lineTo(radius, height);
+    context.quadraticCurveTo(0, height, 0, height - radius);
+    context.lineTo(0, radius);
+    context.quadraticCurveTo(0, 0, radius, 0);
+    context.clip();
+    context.drawImage(source, 0, 0, width, height);
+    context.restore();
+  } else {
+    if (operation === "blur-image") context.filter = "blur(12px)";
+    if (operation === "grayscale-image") context.filter = "grayscale(1) contrast(1.04)";
+    if (operation === "sepia-image") context.filter = "sepia(0.9) saturate(1.15) contrast(1.02)";
+    context.drawImage(source, 0, 0, width, height);
+    context.filter = "none";
   }
 
   if (operation === "watermark") {
@@ -159,7 +210,7 @@ async function drawImageResult(files: File[], operation: string, options: Proces
     context.restore();
   }
 
-  const outputType = operation === "image-convert-png" || operation === "remove-metadata" || operation === "collage" || operation === "passport" || operation === "favicon" || operation === "social-resize" ? "image/png" : operation === "image-convert-webp" ? "image/webp" : "image/jpeg";
+  const outputType = operation === "image-convert-png" || operation === "remove-metadata" || operation === "collage" || operation === "passport" || operation === "favicon" || operation === "social-resize" || operation === "round-corners" ? "image/png" : operation === "image-convert-webp" ? "image/webp" : "image/jpeg";
   const extension = outputType === "image/png" ? "png" : outputType === "image/webp" ? "webp" : "jpg";
   const quality = Math.min(1, Math.max(0.1, options.quality ?? (operation === "compress-image" ? 0.72 : 0.9)));
   const blob = await canvasToBlob(canvas, outputType, quality);
@@ -167,7 +218,7 @@ async function drawImageResult(files: File[], operation: string, options: Proces
     blob,
     fileName: `${baseName(files[0].name)}-${operation}.${extension}`,
     previewUrl: URL.createObjectURL(blob),
-    message: "Your image is ready.",
+    message: operation === "upscale-image" ? "Your two-times upscaled image is ready." : operation === "round-corners" ? "Your transparent rounded-corner image is ready." : "Your image is ready.",
     details: [`${width} × ${height} px`, `${humanSize(files[0].size)} → ${humanSize(blob.size)}`, outputType],
   };
 }
@@ -356,8 +407,41 @@ async function processPdf(files: File[], operation: string, options: ProcessOpti
     return { blob, fileName: `${baseName(files[0].name)}-pages.zip`, message: "Every PDF page has been exported.", details: [`${source.getPageCount()} PDF files`, humanSize(blob.size)] };
   }
 
+  if (operation === "reverse-pdf") {
+    const source = documents[0];
+    const output = await PDFDocument.create();
+    const indices = source.getPageIndices().reverse();
+    const pages = await output.copyPages(source, indices);
+    pages.forEach((page) => output.addPage(page));
+    const blob = new Blob([exactArrayBuffer(await output.save({ useObjectStreams: true }))], { type: "application/pdf" });
+    return { blob, fileName: `${baseName(files[0].name)}-reversed.pdf`, message: "The PDF page order has been reversed.", details: [`${pages.length} pages`, humanSize(blob.size)] };
+  }
+
   const source = documents[0];
   if (operation === "delete-pdf-page" && source.getPageCount() > 1) source.removePage(source.getPageCount() - 1);
+  if (operation === "rotate-pdf") source.getPages().forEach((page) => page.setRotation(degrees((page.getRotation().angle + 90) % 360)));
+  if (operation === "number-pdf") {
+    const font = await source.embedFont(StandardFonts.Helvetica);
+    source.getPages().forEach((page, index) => {
+      const label = `${index + 1} / ${source.getPageCount()}`;
+      page.drawText(label, { x: Math.max(24, page.getWidth() / 2 - font.widthOfTextAtSize(label, 10) / 2), y: 18, size: 10, font, color: rgb(0.18, 0.22, 0.3) });
+    });
+  }
+  if (operation === "clean-pdf-metadata") {
+    source.setTitle("");
+    source.setAuthor("");
+    source.setSubject("");
+    source.setKeywords([]);
+    source.setCreator("Nextgen DLM");
+    source.setProducer("Nextgen DLM private browser tools");
+  }
+  if (operation === "flatten-pdf") {
+    try {
+      source.getForm().flatten();
+    } catch {
+      throw new Error("No flattenable form fields were found in this PDF.");
+    }
+  }
   if (["annotate-pdf", "sign-pdf"].includes(operation)) {
     const page = source.getPage(0);
     const font = await source.embedFont(StandardFonts.HelveticaBold);
@@ -533,19 +617,37 @@ async function processAudio(file: File, operation: string, options: ProcessOptio
     throw new Error("The browser could not decode this media file's audio track.");
   }
   let result = decoded;
+  if (operation === "audio-reverse") {
+    const reversed = context.createBuffer(decoded.numberOfChannels, decoded.length, decoded.sampleRate);
+    for (let channel = 0; channel < decoded.numberOfChannels; channel += 1) reversed.copyToChannel(Float32Array.from(decoded.getChannelData(channel)).reverse(), channel);
+    result = reversed;
+  }
   const trimSeconds = operation === "audio-trim" ? Math.min(decoded.duration, options.trimSeconds ?? 30) : decoded.duration;
   const speed = operation === "audio-speed" ? Math.min(2, Math.max(0.5, options.speed ?? 1.25)) : 1;
-  if (trimSeconds < decoded.duration || speed !== 1 || operation === "audio-compress") {
+  if (trimSeconds < decoded.duration || speed !== 1 || ["audio-compress", "audio-volume", "audio-fade", "audio-ringtone"].includes(operation)) {
     const compact = operation === "audio-compress";
     const sampleRate = compact ? 22_050 : decoded.sampleRate;
     const channels = compact ? 1 : decoded.numberOfChannels;
-    const frameCount = Math.max(1, Math.round((trimSeconds * sampleRate) / speed));
+    const renderSeconds = operation === "audio-ringtone" ? Math.min(30, decoded.duration) : trimSeconds;
+    const frameCount = Math.max(1, Math.round((renderSeconds * sampleRate) / speed));
     const offline = new OfflineAudioContext(channels, frameCount, sampleRate);
     const source = offline.createBufferSource();
     source.buffer = decoded;
     source.playbackRate.value = speed;
-    source.connect(offline.destination);
-    source.start(0, 0, trimSeconds);
+    if (["audio-volume", "audio-fade"].includes(operation)) {
+      const gain = offline.createGain();
+      if (operation === "audio-volume") gain.gain.value = Math.min(3, Math.max(0.1, options.volume ?? 1.5));
+      else {
+        const fade = Math.min(2.5, renderSeconds / 4);
+        gain.gain.setValueAtTime(0, 0);
+        gain.gain.linearRampToValueAtTime(1, fade);
+        gain.gain.setValueAtTime(1, Math.max(fade, renderSeconds - fade));
+        gain.gain.linearRampToValueAtTime(0, renderSeconds);
+      }
+      source.connect(gain);
+      gain.connect(offline.destination);
+    } else source.connect(offline.destination);
+    source.start(0, 0, renderSeconds);
     result = await offline.startRendering();
   }
   const blob = new Blob([encodeWav(result)], { type: "audio/wav" });
@@ -568,6 +670,8 @@ async function captureVideo(file: File, operation: string, options: ProcessOptio
     video.onloadedmetadata = () => resolve();
     video.onerror = () => reject(new Error("The browser could not open this video."));
   });
+
+  if (operation === "video-speed") video.playbackRate = Math.min(2, Math.max(0.5, options.speed ?? 1.25));
 
   if (operation === "video-preview") {
     video.currentTime = Math.min(1, Math.max(0, video.duration / 5));
@@ -609,7 +713,7 @@ async function captureVideo(file: File, operation: string, options: ProcessOptio
   const chunks: BlobPart[] = [];
   const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: operation === "video-compress" ? 900_000 : 2_200_000 });
   recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-  const duration = operation === "video-trim" ? Math.min(video.duration, options.trimSeconds ?? 10) : video.duration;
+  const duration = operation === "video-trim" ? Math.min(video.duration, options.trimSeconds ?? 10) : operation === "video-speed" ? video.duration / video.playbackRate : video.duration;
   const completed = new Promise<void>((resolve, reject) => {
     recorder.onerror = () => reject(new Error("The browser stopped the video export."));
     recorder.onstop = () => resolve();
@@ -634,6 +738,20 @@ async function extractZip(file: File): Promise<ProcessResult> {
   return { blob, fileName: `${baseName(file.name)}-extracted.zip`, message: `${entries.length} archive items inspected and repacked.`, details: [humanSize(blob.size)], items: entries.map((entry) => ({ name: entry.name, size: 0 })) };
 }
 
+async function createZip(files: File[]): Promise<ProcessResult> {
+  const archive = new JSZip();
+  files.forEach((file) => archive.file(file.name, file));
+  const blob = await archive.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } });
+  return { blob, fileName: "nextgen-files.zip", message: `${files.length} files were packed into a ZIP archive.`, details: [`${files.length} files`, humanSize(blob.size)], items: files.map((file) => ({ name: file.name, size: file.size })) };
+}
+
+async function inspectZip(file: File): Promise<ProcessResult> {
+  const archive = await JSZip.loadAsync(file);
+  const entries = Object.values(archive.files).filter((entry) => !entry.dir);
+  const text = entries.map((entry) => entry.name).join("\n");
+  return { text, message: `${entries.length} files found in this ZIP archive.`, details: [`${entries.length} files`, humanSize(file.size)], items: entries.map((entry) => ({ name: entry.name, size: 0 })) };
+}
+
 export async function generateQrResult(value: string): Promise<ProcessResult> {
   const dataUrl = await QRCode.toDataURL(value || "https://nextgendslm.com", { width: 900, margin: 3, color: { dark: "#0b1735", light: "#ffffff" } });
   const response = await fetch(dataUrl);
@@ -647,8 +765,10 @@ export async function processLocalFiles(tool: ToolDefinition, files: File[], opt
   if (tool.category === "image" && operation !== "image-to-pdf" && operation !== "image-to-text") return drawImageResult(files, operation, options);
   if (operation === "image-to-pdf" || tool.category === "pdf") return processPdf(files, operation, options);
   if (operation === "zip-extract") return extractZip(files[0]);
+  if (operation === "zip-create") return createZip(files);
+  if (operation === "zip-inspect") return inspectZip(files[0]);
   if (["table-to-csv", "csv-to-excel", "document-to-pdf", "merge-text-docs"].includes(operation)) return processDocument(files, operation);
-  if (["audio-compress", "audio-convert", "audio-trim", "audio-speed", "media-to-audio"].includes(operation)) return processAudio(files[0], operation, options);
+  if (["audio-compress", "audio-convert", "audio-trim", "audio-speed", "audio-volume", "audio-reverse", "audio-fade", "audio-ringtone", "media-to-audio"].includes(operation)) return processAudio(files[0], operation, options);
   if (operation.startsWith("video-")) return captureVideo(files[0], operation, options);
   if (operation === "image-to-text") return ocrImage(files[0]);
   throw new Error("This format is not supported by the current local processing engine yet.");

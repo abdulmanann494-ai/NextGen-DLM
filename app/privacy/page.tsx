@@ -1,5 +1,13 @@
 import type { Metadata } from "next";
-import { AppWindow, CloudOff, Cookie, Database, FileCheck2, LockKeyhole, ShieldCheck } from "lucide-react";
+import { AppIcon } from "../components/AppIcon";
+
+const AppWindow = () => <AppIcon name="window" />;
+const CloudOff = () => <AppIcon name="cloud-minus-bold-duotone" />;
+const Cookie = () => <AppIcon name="settings" />;
+const Database = () => <AppIcon name="database" />;
+const FileCheck2 = () => <AppIcon name="fileCheck" />;
+const LockKeyhole = () => <AppIcon name="lock" />;
+const ShieldCheck = () => <AppIcon name="shield" />;
 
 export const metadata: Metadata = { title: "Privacy", description: "How Nextgen Dlm handles files, form data, and local processing." };
 

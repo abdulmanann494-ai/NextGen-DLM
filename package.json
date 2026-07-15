@@ -13,14 +13,17 @@
     "lint": "eslint app worker tests next.config.ts vite.config.ts eslint.config.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter-tight": "^5.2.7",
+    "@iconify-json/solar": "^1.2.5",
+    "@iconify/react": "^6.0.2",
     "@libpdf/core": "^0.4.1",
     "@types/qrcode": "^1.5.5",
     "exceljs": "^4.4.0",
     "gifenc": "^1.0.3",
     "heic2any": "^0.0.4",
     "jszip": "^3.10.1",
-    "lucide-react": "^0.468.0",
     "mammoth": "^1.9.0",
+    "motion": "^12.42.2",
     "next": "16.2.6",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^4.10.38",
