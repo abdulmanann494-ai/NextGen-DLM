@@ -59,3 +59,12 @@ export function normalizeFacebookUrl(value: unknown) {
   url.hash = "";
   return url.toString();
 }
+
+export function normalizeVimeoUrl(value: unknown) {
+  const url = requireHttpsUrl(value, "Vimeo video URL");
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (!["vimeo.com", "player.vimeo.com"].includes(host)) throw new Error("Use a vimeo.com video URL.");
+  const match = url.pathname.match(/(?:\/video)?\/(\d+)/);
+  if (!match) throw new Error("Use a full public Vimeo video URL.");
+  return `https://vimeo.com/${match[1]}`;
+}

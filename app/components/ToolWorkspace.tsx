@@ -14,6 +14,21 @@ import { MotionState } from "./MotionSystem";
 type WorkspaceState = "input" | "ready" | "processing" | "result";
 type Values = Record<string, string | number | boolean>;
 
+const mediaDownloadOperations = new Set([
+  "youtube-download",
+  "instagram-download",
+  "tiktok-download",
+  "facebook-download",
+  "x-download",
+  "vimeo-download",
+  "direct-media-download",
+  "stream-download",
+]);
+
+function isMediaDownloadOperation(operation: string) {
+  return mediaDownloadOperations.has(operation);
+}
+
 const examples: Record<string, string> = {
   "json-format": '{"name":"Nextgen DLM","private":true,"tools":["image","pdf","social"]}',
   base64: "Useful browser tools",
@@ -65,6 +80,13 @@ function defaultValues(tool: ToolDefinition): Values {
   if (tool.operation === "password") return { ...base, length: 20 };
   if (tool.operation === "invoice") return { ...base, business: "Nextgen Studio", client: "Sample Client", description: "Design and development services", amount: 1250, dueDate: iso(new Date(today.getTime() + 14 * 86_400_000)) };
   if (["youtube-thumbnail", "youtube-video-preview"].includes(tool.operation)) return { ...base, input: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" };
+  if (tool.operation === "youtube-download") return { ...base, input: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" };
+  if (tool.operation === "instagram-download") return { ...base, input: "https://www.instagram.com/reel/C8example/" };
+  if (tool.operation === "tiktok-download") return { ...base, input: "https://www.tiktok.com/@tiktok/video/7106594312292453675" };
+  if (tool.operation === "facebook-download") return { ...base, input: "https://www.facebook.com/Meta/posts/10100000000000000" };
+  if (tool.operation === "x-download") return { ...base, input: "https://x.com/X/status/1796224003395506513" };
+  if (tool.operation === "vimeo-download") return { ...base, input: "https://vimeo.com/76979871" };
+  if (["direct-media-download", "stream-download"].includes(tool.operation)) return { ...base, input: "https://example.com/media/sample.mp4" };
   if (tool.operation === "webpage-to-pdf") return { ...base, input: "https://example.com" };
   return base;
 }
@@ -281,6 +303,12 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
       if (!response.ok || !payload.ok) throw new Error(payload.error || "The video preview could not be loaded.");
       return { text: payload.text, previewUrl: payload.previewUrl, message: "Official YouTube preview ready.", details: payload.details, data: payload.data } satisfies ProcessResult;
     }
+    if (isMediaDownloadOperation(tool.operation)) {
+      const response = await fetch("/api/media-resolver", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: tool.operation, url: values.input }) });
+      const payload = await response.json() as { ok: boolean; text?: string; details?: string[]; previewUrl?: string; data?: Record<string, unknown>; error?: string };
+      if (!response.ok || !payload.ok) throw new Error(payload.error || "The media URL could not be checked.");
+      return { text: payload.text, previewUrl: payload.previewUrl, message: "Media source checked.", details: payload.details, data: payload.data } satisfies ProcessResult;
+    }
     const response = await fetch("/api/process", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: tool.operation, values }) });
     const payload = await response.json() as { ok: boolean; text?: string; details?: string[]; data?: Record<string, unknown>; error?: string; fileName?: string; mimeType?: string };
     if (!response.ok || !payload.ok) throw new Error(payload.error || "The tool could not process this input.");
@@ -320,7 +348,11 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
           <div className="tool-title-metrics"><span><AppIcon name="magic" /> Fast workflow</span><span><AppIcon name="lock" /> Private by design</span><span><AppIcon name="userCheck" /> No account</span></div>
         </div>
         <div className="tool-title-visual" aria-hidden="true">
-          {category.slug === "audio" && ["audio-compress", "audio-convert"].includes(tool.operation) ? <motion.img className="tool-title-generated-art" src="/audio-studio-art.png" alt="" animate={{ y: [0, -5, 0] }} transition={{ duration: 4.5, repeat: Infinity }} /> : <><span className="tool-visual-orbit orbit-a" /><span className="tool-visual-orbit orbit-b" /><motion.div className="tool-title-art" animate={{ y: [0, -7, 0], rotate: [0, 1.5, 0] }} transition={{ duration: 4.5, repeat: Infinity }}><AppIcon name={getToolIcon(tool)} size={68} /></motion.div><span className="tool-visual-chip chip-fast"><AppIcon name="magic" size={15} /> Fast</span><span className="tool-visual-chip chip-private"><AppIcon name="shield" size={15} /> Private</span></>}
+          <span className="tool-visual-orbit orbit-a" /><span className="tool-visual-orbit orbit-b" />
+          <motion.img className="tool-title-category-art" src={`/tool-art/${category.slug}.webp`} alt="" animate={{ y: [0, -6, 0] }} transition={{ duration: 4.8, repeat: Infinity }} />
+          <span className="tool-title-operation-mark"><AppIcon name={getToolIcon(tool)} size={28} /></span>
+          <span className="tool-visual-chip chip-fast"><AppIcon name="magic" size={15} /> {tool.action}</span>
+          <span className="tool-visual-chip chip-private"><AppIcon name="shield" size={15} /> Private</span>
         </div>
       </motion.section>
 
@@ -344,7 +376,8 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
               <div className="format-row"><span>Works with</span>{acceptedFormats.map((format) => <b key={format}>{format}</b>)}</div>
             </div>
             <motion.div className="upload-stage-visual" animate={{ y: [0, -7, 0] }} transition={{ duration: 5, repeat: Infinity }}>
-              <span className="upload-visual-halo" /><img src="/upload-illustration.png" alt="A file with an upload arrow and small image, document, and audio symbols" />
+              <span className="upload-visual-halo" /><img src={`/tool-art/${category.slug}.webp`} alt={`${category.name} visual`} />
+              <span className="upload-operation-mark"><AppIcon name={getToolIcon(tool)} size={27} /></span>
               <span className="upload-float-badge badge-category"><AppIcon name={category.icon} size={20} /> {category.shortName}</span>
               <span className="upload-float-badge badge-private"><AppIcon name="shield" size={18} /> Stays private</span>
             </motion.div>
@@ -387,7 +420,7 @@ export function ToolWorkspace({ tool, category }: { tool: ToolDefinition; catego
           <div className="workspace-actions">
             <div className="workspace-action-context"><span>{state === "result" ? "Your result is ready" : state === "processing" ? "Creating your result" : "Everything looks good"}</span><strong>{state === "result" ? "Save, copy, or start again" : state === "processing" ? "Keep this tab open for a moment" : "Continue when you are ready"}</strong></div>
             <motion.button className="secondary-action" type="button" onClick={reset} whileTap={{ scale: 0.97 }}><AppIcon name="restart" /> Start over</motion.button>
-            {state === "result" && result ? <div className="result-actions">{result.text ? <motion.button className="secondary-action" type="button" onClick={copyResult} whileTap={{ scale: 0.97 }}><AppIcon name="clipboard" />{copied ? "Copied" : "Copy result"}</motion.button> : null}{result.text && !result.blob ? <motion.button className="secondary-action" type="button" onClick={downloadText} whileTap={{ scale: 0.97 }}><AppIcon name="download" />Download text</motion.button> : null}{result.blob ? <motion.button className="primary-tool-action" type="button" onClick={() => downloadResult(result)} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}><AppIcon name="download" />Download result</motion.button> : result.previewUrl ? <a className="primary-tool-action" href={result.previewUrl} target="_blank" rel="noreferrer"><AppIcon name="arrowRight" />Open result</a> : null}</div> : <motion.button className="primary-tool-action" type="button" onClick={runTool} disabled={state === "processing" || (tool.mode === "file" && !files.length)} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>{state === "processing" ? <AppIcon name="restart" className="spin" /> : <AppIcon name="magic" />}{tool.action}</motion.button>}
+            {state === "result" && result ? isMediaDownloadOperation(tool.operation) ? null : <div className="result-actions">{result.text ? <motion.button className="secondary-action" type="button" onClick={copyResult} whileTap={{ scale: 0.97 }}><AppIcon name="clipboard" />{copied ? "Copied" : "Copy result"}</motion.button> : null}{result.text && !result.blob ? <motion.button className="secondary-action" type="button" onClick={downloadText} whileTap={{ scale: 0.97 }}><AppIcon name="download" />Download text</motion.button> : null}{result.blob ? <motion.button className="primary-tool-action" type="button" onClick={() => downloadResult(result)} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}><AppIcon name="download" />Download result</motion.button> : result.previewUrl ? <a className="primary-tool-action" href={result.previewUrl} target="_blank" rel="noreferrer"><AppIcon name="arrowRight" />Open result</a> : null}</div> : <motion.button className="primary-tool-action" type="button" onClick={runTool} disabled={state === "processing" || (tool.mode === "file" && !files.length)} whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>{state === "processing" ? <AppIcon name="restart" className="spin" /> : <AppIcon name="magic" />}{tool.action}</motion.button>}
           </div>
         ) : null}
       </section>
@@ -507,6 +540,26 @@ function AudioReferencePreview({ tool, files, previewUrl, bitrate, trimSeconds, 
   return <div className="audio-editor-stage"><div className="audio-wave-panel feature-wave"><span>Source waveform</span><b>{parameter}</b><Waveform /></div><StudioAudioPlayer src={previewUrl} /><div className="audio-feature-cards"><span><AppIcon name="magic" /><small>Transformation</small><strong>{parameter}</strong></span><span><AppIcon name="fileCheck" /><small>Output</small><strong>Browser-encoded WAV</strong></span><span><AppIcon name="shield" /><small>Privacy</small><strong>Local processing</strong></span></div></div>;
 }
 
+function InteractiveImageComparison({ tool, previewUrl, quality, effect }: { tool: ToolDefinition; previewUrl: string; quality: number; effect: string }) {
+  const [position, setPosition] = useState(50);
+  const updatePosition = (value: number) => setPosition(Math.max(0, Math.min(100, value)));
+  const handleSliderKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    const keySteps: Record<string, number> = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 };
+    if (event.key === "Home" || event.key === "End") { event.preventDefault(); updatePosition(event.key === "Home" ? 0 : 100); return; }
+    if (keySteps[event.key]) { event.preventDefault(); setPosition((current) => Math.max(0, Math.min(100, current + keySteps[event.key]))); }
+  };
+  return <div className={`image-comparison-stage effect-${effect} ${tool.operation === "watermark" ? "with-watermark" : ""}`}>
+    <div className="comparison-canvas">
+      <div className="comparison-layer comparison-source"><img src={previewUrl} alt="Original input preview" /><span>Original · 100% quality</span></div>
+      <div className="comparison-layer comparison-output" style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}><img src={previewUrl} alt="Output preview" />{tool.operation === "watermark" ? <b className="preview-watermark">Nextgen DLM</b> : null}<span>{tool.operation === "compress-image" ? `Optimized · ${quality}% quality` : "Live output preview"}</span></div>
+      <input className="comparison-range" aria-label="Compare original and output" aria-valuetext={`${position}% output visible`} type="range" min="0" max="100" value={position} onInput={(event) => updatePosition(Number(event.currentTarget.value))} onChange={(event) => updatePosition(Number(event.target.value))} onKeyDown={handleSliderKey} />
+      <i className="comparison-divider" style={{ left: `${position}%` }}><AppIcon name="slider" size={23} /></i>
+      <span className="comparison-help"><AppIcon name="slider" />Drag to compare</span>
+    </div>
+    <footer><span><AppIcon name="gallery-wide-bold-duotone" /><small>Source</small><strong>Original file</strong></span><AppIcon name="arrowRight" /><span><AppIcon name="magic" /><small>Output</small><strong>{tool.title}</strong></span><b>-{Math.max(8, 100 - quality)}%</b></footer>
+  </div>;
+}
+
 function ImageReferencePreview({ tool, files, previewUrl, quality }: { tool: ToolDefinition; files: File[]; previewUrl: string; quality: number }) {
   if (tool.operation === "image-to-text") return <div className="image-ocr-stage"><div><span>Source image</span><img src={previewUrl} alt="Source image for text recognition" /><i className="ocr-scan-beam" /></div><article><header><AppIcon name="document-text-bold-duotone" /><span><small>Recognized text</small><strong>Live extraction preview</strong></span><em>English</em></header><h3>The Future of Useful Browser Tools</h3><p>Artificial intelligence and thoughtful design can turn complex workflows into clear, practical steps.</p><p>Your recognized text will appear here with readable spacing and a downloadable result.</p><footer><AppIcon name="check" />Ready for local OCR</footer></article></div>;
   if (tool.operation === "remove-metadata") return <div className="metadata-image-stage"><div><img src={previewUrl} alt="Image metadata preview" /><span><AppIcon name="shield" />Private preview</span></div><article><header><AppIcon name="shield" /><span><small>Privacy controls</small><strong>Metadata removal plan</strong></span></header>{["Camera model", "Capture date and time", "GPS location", "Software and author", "Embedded thumbnail"].map((label) => <span key={label}><AppIcon name="check" /><b>{label}</b><em>Remove</em></span>)}<footer>Visible pixels stay unchanged</footer></article></div>;
@@ -515,7 +568,7 @@ function ImageReferencePreview({ tool, files, previewUrl, quality }: { tool: Too
   if (tool.operation === "image-to-pdf") return <div className="image-pdf-stage"><div className="image-pdf-sources">{files.map((file, index) => <span key={fileKey(file)}><img src={previewUrl} alt="" /><b>{index + 1}</b><small>{file.name}</small></span>)}</div><AppIcon name="arrowRight" size={30} /><div className="image-pdf-sheet"><AppIcon name="document-text-bold-duotone" size={46} /><strong>Combined PDF</strong><span>{files.length} image {files.length === 1 ? "page" : "pages"}</span><i /><i /><i /></div></div>;
   if (["passport", "favicon", "social-resize"].includes(tool.operation)) return <div className="image-format-stage"><div className={`format-main-preview ${tool.operation}`}><img src={previewUrl} alt="Primary formatted preview" /><span>{tool.operation === "passport" ? "Passport crop" : tool.operation === "favicon" ? "App icon" : "Social crop"}</span></div><div className="format-size-grid">{(tool.operation === "passport" ? ["35 × 45 mm", "2 × 2 inch", "Headroom", "White background"] : tool.operation === "favicon" ? ["16 px", "32 px", "64 px", "180 px", "512 px", "ICO ready"] : ["Instagram", "LinkedIn", "Facebook", "X / Twitter"]).map((label, index) => <span key={label}><img src={previewUrl} alt="" /><b>{label}</b><small>{index % 2 ? "Optimized" : "Preview"}</small></span>)}</div></div>;
   const effect = ({ "blur-image": "blur", "pixelate-image": "pixelate", "grayscale-image": "grayscale", "sepia-image": "sepia", "flip-image": "flip", "rotate-image": "rotate" } as Record<string, string>)[tool.operation] ?? "optimized";
-  return <div className={`image-comparison-stage effect-${effect} ${tool.operation === "watermark" ? "with-watermark" : ""}`}><div><img src={previewUrl} alt="Original input preview" /><span>Original · 100% quality</span></div><div><img src={previewUrl} alt="Output preview" />{tool.operation === "watermark" ? <b className="preview-watermark">Nextgen DLM</b> : null}<span>{tool.operation === "compress-image" ? `Optimized · ${quality}% quality` : "Live output preview"}</span></div><i className="comparison-divider"><AppIcon name="slider" size={23} /></i><footer><span><AppIcon name="gallery-wide-bold-duotone" /><small>Source</small><strong>Original file</strong></span><AppIcon name="arrowRight" /><span><AppIcon name="magic" /><small>Output</small><strong>{tool.title}</strong></span><b>-{Math.max(8, 100 - quality)}%</b></footer></div>;
+  return <InteractiveImageComparison tool={tool} previewUrl={previewUrl} quality={quality} effect={effect} />;
 }
 
 function VideoReferencePreview({ tool, previewUrl, trimSeconds, speed }: { tool: ToolDefinition; previewUrl: string; trimSeconds: number; speed: number }) {
@@ -605,6 +658,14 @@ function titleLabel(value: string) { return value.replace(/[-_]/g, " ").replace(
 
 function urlFieldLabel(operation: string) {
   if (["youtube-thumbnail", "youtube-video-preview"].includes(operation)) return "YouTube video, Short, or live URL";
+  if (operation === "youtube-download") return "Public YouTube video, Short, or live URL";
+  if (operation === "instagram-download") return "Public Instagram post or reel URL";
+  if (operation === "tiktok-download") return "Public TikTok video URL";
+  if (operation === "facebook-download") return "Public Facebook video or post URL";
+  if (operation === "x-download") return "Public X video post URL";
+  if (operation === "vimeo-download") return "Public Vimeo video URL";
+  if (operation === "direct-media-download") return "Direct HTTPS media file URL";
+  if (operation === "stream-download") return "Direct HTTPS video or HLS playlist URL";
   return "Webpage URL";
 }
 
@@ -651,6 +712,15 @@ function StructuredReferenceResult({ tool, result }: { tool: ToolDefinition; res
     const watchUrl = typeof result.data?.watchUrl === "string" ? result.data.watchUrl : "https://www.youtube.com";
     return <div className="youtube-preview-studio"><div className="youtube-preview-image"><img src={result.previewUrl} alt="YouTube video thumbnail" /><span><AppIcon name="video-frame-play-horizontal-bold-duotone" size={34} /></span></div><div className="youtube-preview-copy"><span className="eyebrow">Official public preview</span><h2>{text}</h2><p>{details[0]}</p><div className="result-details">{details.slice(1).map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div><a href={watchUrl} target="_blank" rel="noreferrer">Watch on YouTube <AppIcon name="arrowRight" /></a></div></div>;
   }
+  if (isMediaDownloadOperation(tool.operation)) {
+    const platform = typeof result.data?.platform === "string" ? result.data.platform : "Media";
+    const actionUrl = typeof result.data?.actionUrl === "string" ? result.data.actionUrl : "";
+    const downloadUrl = typeof result.data?.downloadUrl === "string" ? result.data.downloadUrl : "";
+    const actionLabel = typeof result.data?.actionLabel === "string" ? result.data.actionLabel : "Open source";
+    const rightsNotice = typeof result.data?.rightsNotice === "string" ? result.data.rightsNotice : "Download only media you own or have permission to save.";
+    const directDownload = result.data?.directDownload === true;
+    return <div className="media-download-result"><div className="media-download-preview">{result.previewUrl ? <img src={result.previewUrl} alt={`${platform} media preview`} /> : <div className="media-download-placeholder"><img src="/tool-art/video.webp" alt="" /><span><AppIcon name={getToolIcon(tool)} size={32} /></span></div>}<em><AppIcon name={directDownload ? "download" : "check"} />{directDownload ? "Direct file ready" : "Source validated"}</em></div><div className="media-download-copy"><span className="eyebrow">{platform} workflow</span><h2>{text}</h2><p>{rightsNotice}</p><div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div>{downloadUrl ? <a className="media-primary-action" href={downloadUrl}><AppIcon name="download" />{actionLabel}</a> : actionUrl ? <a className="media-primary-action" href={actionUrl} target="_blank" rel="noreferrer"><AppIcon name="arrowRight" />{actionLabel}</a> : null}<small><AppIcon name="shield" />No account credentials are requested or stored.</small></div></div>;
+  }
   if (["instagram-embed", "tiktok-embed", "x-embed", "facebook-embed"].includes(tool.operation)) return <div className="embed-result-studio"><header><span><AppIcon name={getToolIcon(tool)} size={34} /><span><small>Validated public URL</small><strong>{String(result.data?.platform ?? "Social")} embed is ready</strong></span></span><em><AppIcon name="check" />Valid</em></header><CodeResult text={text} /><div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div>;
   if (["instagram-link-clean", "social-share-link", "youtube-timestamp-link"].includes(tool.operation)) return <div className="link-result-studio"><span className="link-result-icon"><AppIcon name="link-circle-bold-duotone" size={42} /></span><span className="eyebrow">Clean link ready</span><h2>{tool.title}</h2><a href={text} target="_blank" rel="noreferrer">{text}</a><div className="result-details">{details.map((detail) => <span key={detail}><AppIcon name="check" />{detail}</span>)}</div></div>;
   if (tool.category === "calculators") {
@@ -669,6 +739,7 @@ function StructuredReferenceResult({ tool, result }: { tool: ToolDefinition; res
 
 function StructuredEmptyReference({ tool, values }: { tool: ToolDefinition; values: Values }) {
   if (["youtube-thumbnail", "youtube-video-preview"].includes(tool.operation)) return <div className="youtube-empty-studio"><div className="youtube-empty-player"><span><AppIcon name="video-frame-play-horizontal-bold-duotone" size={44} /></span><i /><b /></div><span className="eyebrow">Official video details</span><h2>Paste a YouTube URL to begin</h2><p>Preview the public thumbnail and metadata without copying the video file.</p></div>;
+  if (isMediaDownloadOperation(tool.operation)) return <div className="media-download-empty"><div className="media-download-empty-art"><img src="/tool-art/video.webp" alt="" /><span><AppIcon name={getToolIcon(tool)} size={34} /></span></div><span className="eyebrow">Permission-aware media workflow</span><h2>Paste the public media URL</h2><p>The tool validates the source first. Direct media files can download here; platform pages open the official download or viewing options.</p><div><span><AppIcon name="link-circle-bold-duotone" /><b>1. Add URL</b></span><span><AppIcon name="shield" /><b>2. Check source</b></span><span><AppIcon name="download" /><b>3. Use allowed option</b></span></div></div>;
   if (["instagram-embed", "tiktok-embed", "x-embed", "facebook-embed"].includes(tool.operation)) return <div className="embed-empty-studio"><div className="embed-browser"><header><i /><i /><i /><b /></header><main><AppIcon name={getToolIcon(tool)} size={46} /><span /><span /><span /></main></div><span className="eyebrow">Public content embed</span><h2>Your validated embed code will appear here</h2><p>Only public posts supported by the platform can render.</p></div>;
   if (tool.category === "calculators") return <div className="calculator-empty-studio"><div className="calculator-ghost-result"><AppIcon name={getToolIcon(tool)} size={52} /><span><i /><i /><i /></span></div><span className="eyebrow">Live calculation dashboard</span><h2>Your exact result will appear here</h2><p>Complete the fields and calculate to reveal the full breakdown.</p><div className="calculator-detail-grid ghost"><span /><span /><span /></div></div>;
   if (tool.category === "social") return <div className="social-empty-studio"><div className="phone-preview"><header><span>N</span><i /><i /></header><main><b /><b /><b /><small /></main><footer><i /><i /><i /></footer></div><span className="eyebrow">Platform-ready preview</span><h2>See the finished post here</h2></div>;

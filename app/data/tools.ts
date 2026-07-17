@@ -146,6 +146,19 @@ videoTools.push(
   { slug: "youtube-timestamp-link", category: "video", title: "YouTube Timestamp Link", description: "Create a clean YouTube link that opens at an exact time.", mode: "form", operation: "youtube-timestamp-link", action: "Build Timestamp Link", fields: [{ name: "url", label: "YouTube video URL", type: "url", defaultValue: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }, { name: "minutes", label: "Minutes", type: "number", defaultValue: 1, min: 0 }, { name: "seconds", label: "Seconds", type: "number", defaultValue: 30, min: 0, max: 59 }] },
 );
 
+videoTools.push(
+  ...makeTools("video", "url", [
+    ["youtube-video-downloader", "YouTube Video Downloader", "Validate a public YouTube URL and open the official viewing or creator download workflow.", "youtube-download", "Check Download Options"],
+    ["instagram-video-downloader", "Instagram Video Downloader", "Validate a public Instagram reel or video and open the official post workflow.", "instagram-download", "Check Download Options"],
+    ["tiktok-video-downloader", "TikTok Video Downloader", "Validate a public TikTok URL and continue with the platform-supported video workflow.", "tiktok-download", "Check Download Options"],
+    ["facebook-video-downloader", "Facebook Video Downloader", "Validate a public Facebook video or post before opening its official source page.", "facebook-download", "Check Download Options"],
+    ["x-video-downloader", "X Video Downloader", "Validate a public X video post and open the original source without tracking parameters.", "x-download", "Check Download Options"],
+    ["vimeo-video-downloader", "Vimeo Video Downloader", "Check a public Vimeo video and use downloads only when the owner has enabled them.", "vimeo-download", "Check Vimeo Download"],
+    ["direct-video-downloader", "Direct Video Downloader", "Download a permitted direct HTTPS MP4, WebM, MOV, M4V, MP3, WAV, or M4A file.", "direct-media-download", "Prepare Direct Download"],
+    ["stream-video-downloader", "Stream Video Downloader", "Inspect a permitted direct video file or HLS playlist and open the supported source workflow.", "stream-download", "Inspect Stream"],
+  ]),
+);
+
 const audioTools = makeTools("audio", "file", [
   ["compress-audio", "Audio Compressor", "Create a compact 22 kHz mono WAV copy.", "audio-compress", "Compress Audio"],
   ["convert-audio", "Audio Converter", "Convert compatible audio to a portable WAV file.", "audio-convert", "Convert Audio"],

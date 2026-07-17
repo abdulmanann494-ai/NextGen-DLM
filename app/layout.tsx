@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
   const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   const metadataBase = new URL(`${protocol}://${host}`);
-  const socialImage = new URL("/tool-universe.png", metadataBase).toString();
+  const socialImage = new URL("/og.png", metadataBase).toString();
   return {
     metadataBase,
     title: {
@@ -25,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
       title: `Nextgen DLM — ${toolRouteCount}+ Useful Browser Tools`,
       description: "Convert, compress, calculate, format, edit, and create with clear privacy-friendly workflows.",
       type: "website",
-      images: [{ url: socialImage, width: 1672, height: 941, alt: "Nextgen DLM tool universe artwork" }],
+      images: [{ url: socialImage, width: 1536, height: 1024, alt: "Nextgen DLM useful browser tools" }],
     },
     twitter: {
       card: "summary_large_image",
