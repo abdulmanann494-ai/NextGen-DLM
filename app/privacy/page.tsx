@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppIcon } from "../components/AppIcon";
+import { absoluteUrl } from "../lib/site";
 
 const AppWindow = () => <AppIcon name="window" />;
 const CloudOff = () => <AppIcon name="cloud-minus-bold-duotone" />;
@@ -9,7 +10,11 @@ const FileCheck2 = () => <AppIcon name="fileCheck" />;
 const LockKeyhole = () => <AppIcon name="lock" />;
 const ShieldCheck = () => <AppIcon name="shield" />;
 
-export const metadata: Metadata = { title: "Privacy", description: "How Nextgen Dlm handles files, form data, and local processing." };
+export const metadata: Metadata = {
+  title: "Privacy", description: "How Nextgen DLM handles files, form data, and local processing.",
+  alternates: { canonical: "/privacy" },
+  openGraph: { url: absoluteUrl("/privacy"), type: "website" },
+};
 
 const sections = [
   { icon: AppWindow, title: "Browser-first file processing", text: "File tools are designed to process content inside your current browser tab whenever the format and browser APIs support it." },
@@ -21,5 +26,5 @@ const sections = [
 ];
 
 export default function PrivacyPage() {
-  return <div className="policy-page page-shell"><section className="policy-hero"><ShieldCheck /><span className="eyebrow">Privacy policy</span><h1>Your files. Your data. Your control.</h1><p>This page describes the behavior of the current Nextgen Dlm application, including the difference between local file tools and small backend text APIs.</p><small>Last updated: July 15, 2026</small></section><section className="policy-grid">{sections.map(({ icon: Icon, title, text }) => <article key={title}><Icon /><div><h2>{title}</h2><p>{text}</p></div></article>)}</section><section className="policy-callout"><ShieldCheck /><div><h2>Plain-language promise</h2><p>We do not pretend an unsupported conversion succeeded. We show what worked, what stayed local, and what still needs a dedicated processing engine.</p></div></section></div>;
+  return <div className="policy-page page-shell"><section className="policy-hero"><ShieldCheck /><span className="eyebrow">Privacy policy</span><h1>Your files. Your data. Your control.</h1><p>This page describes the behavior of the current Nextgen DLM application, including the difference between local file tools and small backend text APIs.</p><small>Last updated: July 15, 2026</small></section><section className="policy-grid">{sections.map(({ icon: Icon, title, text }) => <article key={title}><Icon /><div><h2>{title}</h2><p>{text}</p></div></article>)}</section><section className="policy-callout"><ShieldCheck /><div><h2>Plain-language promise</h2><p>We do not pretend an unsupported conversion succeeded. We show what worked, what stayed local, and what still needs a dedicated processing engine.</p></div></section></div>;
 }

@@ -3,8 +3,13 @@ import Link from "next/link";
 import { AppIcon } from "../components/AppIcon";
 import { CategoryIcon } from "../components/CategoryIcon";
 import { categories } from "../data/tools";
+import { absoluteUrl } from "../lib/site";
 
-export const metadata: Metadata = { title: "About", description: "Why Nextgen DLM builds clear, private browser-first file tools." };
+export const metadata: Metadata = {
+  title: "About", description: "Why Nextgen DLM builds clear, private browser-first file tools.",
+  alternates: { canonical: "/about" },
+  openGraph: { url: absoluteUrl("/about"), type: "website" },
+};
 
 export default function AboutPage() {
   return (

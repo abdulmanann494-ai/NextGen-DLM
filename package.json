@@ -9,14 +9,22 @@
     "dev": "vinext dev",
     "build": "vinext build",
     "start": "vinext start",
-    "test": "npm run build && node --test tests/rendered-html.test.mjs",
-    "lint": "eslint app worker tests next.config.ts vite.config.ts eslint.config.mjs"
+    "build:oracle": "node scripts/prepare-pdf-assets.mjs && npm run seo && next build --webpack",
+    "start:oracle": "next start",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "test:pdf-browser": "node scripts/smoke-pdf-tools.mjs",
+    "test:pdf-previews": "node scripts/check-pdf-previews.mjs",
+    "test:engine": "cd engine && python -m unittest discover -s tests -v",
+    "lint": "eslint app worker tests next.config.ts vite.config.ts eslint.config.mjs",
+    "seo": "node --experimental-strip-types scripts/generate-seo-files.mjs",
+    "prebuild": "node scripts/prepare-pdf-assets.mjs && npm run seo"
   },
   "dependencies": {
     "@fontsource-variable/inter-tight": "^5.2.7",
     "@iconify-json/solar": "^1.2.5",
     "@iconify/react": "^6.0.2",
     "@libpdf/core": "^0.4.1",
+    "@tesseract.js-data/eng": "1.0.0",
     "@types/qrcode": "^1.5.5",
     "exceljs": "^4.4.0",
     "gifenc": "^1.0.3",
@@ -30,7 +38,8 @@
     "qrcode": "^1.5.4",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "zetajs": "1.2.0"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.44.0",
@@ -43,6 +52,7 @@
     "@vitejs/plugin-rsc": "0.5.26",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
+    "playwright-core": "^1.62.0",
     "react-server-dom-webpack": "19.2.6",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",

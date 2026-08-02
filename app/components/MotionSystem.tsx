@@ -1,7 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { usePathname } from "next/navigation";
+import { motion, MotionConfig } from "motion/react";
 import type { CSSProperties, ReactNode } from "react";
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -11,14 +10,11 @@ export function MotionProvider({ children }: { children: ReactNode }) {
 }
 
 export function AnimatedMain({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.main key={pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.24, ease }}>
-        {children}
-      </motion.main>
-    </AnimatePresence>
-  );
+  /* Route transitions used AnimatePresence's `wait` mode. In Chromium this can
+     occasionally keep the outgoing main tree while the incoming Next route is
+     streaming, leaving visitors with an empty page until a hard refresh. The
+     content itself must always mount first; individual cards still animate. */
+  return <main>{children}</main>;
 }
 
 export function Reveal({ children, className, delay = 0, style }: { children: ReactNode; className?: string; delay?: number; style?: CSSProperties }) {

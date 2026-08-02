@@ -1,0 +1,37 @@
+{
+  "name": "Nextgen DLM",
+  "short_name": "Nextgen DLM",
+  "description": "Browser-first tools for files, media, content, code, calculations, and career work.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f6f3",
+  "theme_color": "#001AF7",
+  "icons": [
+    {
+      "src": "/brand/app-icon.svg",
+      "sizes": "334x263",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/dock-icon.svg",
+      "sizes": "306x341",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/brand/notification-badge-icon.svg",
+      "sizes": "133x329",
+      "type": "image/svg+xml",
+      "purpose": "monochrome"
+    },
+    {
+      "src": "/brand/social-media-icon.svg",
+      "sizes": "213x341",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

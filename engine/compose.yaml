@@ -1,0 +1,92 @@
+name: nextgen-engine
+
+services:
+  caddy:
+    image: caddy:2.10.0-alpine
+    restart: unless-stopped
+    environment:
+      ENGINE_DOMAIN: ${ENGINE_DOMAIN:?Set ENGINE_DOMAIN, for example engine.nextgendlm.site}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks:
+      - edge
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    read_only: true
+    tmpfs:
+      - /tmp:size=6g,mode=1777,exec
+    pids_limit: 512
+    mem_limit: 8g
+    cpus: 3.5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    expose:
+      - "8788"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8788/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    depends_on:
+      gotenberg:
+        condition: service_healthy
+    networks:
+      - edge
+      - engines
+
+  gotenberg:
+    image: gotenberg/gotenberg:8.34.0
+    restart: unless-stopped
+    command:
+      - gotenberg
+      - --api-port=3000
+      - --api-disable-health-check-logging=true
+      - --chromium-deny-private-ips=true
+      - --libreoffice-deny-private-ips=true
+      - --api-download-from-deny-private-ips=true
+    read_only: true
+    tmpfs:
+      - /tmp:size=3g,mode=1777,exec
+    pids_limit: 512
+    mem_limit: 6g
+    cpus: 3.0
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:3000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks:
+      - engines
+
+networks:
+  edge:
+  engines:
+
+volumes:
+  caddy_data:
+  caddy_config:
+

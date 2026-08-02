@@ -1,0 +1,88 @@
+DirectoryIndex index.html
+Options -Indexes -MultiViews
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Keep one canonical host so search engines and shared links do not split
+  # authority between the apex and www versions of the site.
+  RewriteCond %{HTTP_HOST} ^www\.nextgendlm\.site$ [NC]
+  RewriteRule ^ https://nextgendlm.site%{REQUEST_URI} [R=301,L]
+
+  # Next's static client requests the root RSC payload as /.rsc.
+  RewriteRule ^\.rsc$ index.rsc [L]
+
+  # Real files and the Hostinger PHP gateway are served unchanged.
+  RewriteCond %{REQUEST_FILENAME} -f
+  RewriteRule ^ - [L]
+
+  # vinext exports clean routes as files such as /about.html and
+  # /tools/image/compress-image.html. This check must run before the directory
+  # pass-through because category routes also have asset directories with the
+  # same path, such as both /tools/image.html and /tools/image/.
+  RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+  RewriteRule ^(.+?)/?$ $1.html [L]
+
+  # Asset directories without a matching exported page are served unchanged.
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+</IfModule>
+
+ErrorDocument 404 /404.html
+
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType application/wasm .wasm
+  AddType application/octet-stream .data
+  AddType application/gzip .gz
+  AddType text/x-component .rsc
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+
+  # This tiny file is the runtime switch from the static Hostinger frontend to
+  # the VPS processing API. It must never inherit the one-year JavaScript cache.
+  <Files "engine-config.js">
+    Header always set Cache-Control "no-store, max-age=0"
+    Header always set Pragma "no-cache"
+    Header always set Expires "0"
+  </Files>
+
+  # ZetaOffice publishes these two large runtime files pre-compressed with
+  # Brotli. Keep the compact files on disk and describe the representation so
+  # browsers decode them before compiling/loading the Office engine.
+  <FilesMatch "^soffice\.(wasm|data)$">
+    Header set Content-Encoding "br"
+    Header set Vary "Accept-Encoding"
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+
+  # LibreOffice WebAssembly uses shared memory. Isolate only the Word-to-PDF
+  # document so media tools on the rest of the site can still load public
+  # cross-origin previews.
+  SetEnvIf Request_URI "^/tools/pdf/word-to-pdf(\.html|\.rsc)?/?$" WORD_CONVERTER_ISOLATED=1
+  Header always set Cross-Origin-Opener-Policy "same-origin" env=WORD_CONVERTER_ISOLATED
+  Header always set Cross-Origin-Embedder-Policy "require-corp" env=WORD_CONVERTER_ISOLATED
+  Header always set Cross-Origin-Opener-Policy "same-origin" env=REDIRECT_WORD_CONVERTER_ISOLATED
+  Header always set Cross-Origin-Embedder-Policy "require-corp" env=REDIRECT_WORD_CONVERTER_ISOLATED
+</IfModule>
+
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 1 year"
+  ExpiresByType application/javascript "access plus 1 year"
+  ExpiresByType image/avif "access plus 1 year"
+  ExpiresByType image/webp "access plus 1 year"
+  ExpiresByType image/png "access plus 1 year"
+  ExpiresByType image/jpeg "access plus 1 year"
+  ExpiresByType font/woff2 "access plus 1 year"
+  ExpiresByType text/html "access plus 0 seconds"
+</IfModule>
+
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json application/xml image/svg+xml
+</IfModule>
