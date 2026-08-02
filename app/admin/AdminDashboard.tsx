@@ -224,6 +224,29 @@ function AdminSectionView({ section, showToast, navigate }: { section: string; s
 function OverviewView({ navigate, showToast }: { navigate: (href: string) => void; showToast: (message: string) => void }) {
   return <>
     <div className="admin-kpi-grid">{kpis.map((kpi) => <article className={`admin-kpi-card tone-${kpi.tone}`} key={kpi.label}><div className="admin-kpi-icon"><AppIcon name={kpi.icon} size={19} /></div><div><span>{kpi.label}</span><strong>{kpi.value}</strong><small>{kpi.delta}</small></div><div className="admin-sparkline"><i /><i /><i /><i /><i /><i /><i /></div></article>)}</div>
+    <div className="admin-overview-command-grid">
+      <section className="admin-panel admin-command-card">
+        <PanelHeader title="Analytics snapshot" eyebrow="Decision dashboard" action="Open analytics" onAction={() => navigate("/admin/analytics")} />
+        <div className="admin-command-metric-grid">
+          <div><span>Unique visitors</span><strong>128.4k</strong><small className="is-positive">+18.6% this month</small></div>
+          <div><span>Blog readers</span><strong>34.9k</strong><small className="is-positive">+22.1%</small></div>
+          <div><span>Downloads</span><strong>18.7k</strong><small className="is-positive">+9.4%</small></div>
+        </div>
+        <div className="admin-mini-bars" aria-label="Analytics trend for the last seven days"><i style={{ height: "30%" }} /><i style={{ height: "48%" }} /><i style={{ height: "39%" }} /><i style={{ height: "68%" }} /><i style={{ height: "54%" }} /><i style={{ height: "82%" }} /><i style={{ height: "72%" }} /></div>
+        <div className="admin-card-footnote"><AppIcon name="lock" size={14} />Cookie-free, consent-aware events · no document contents stored</div>
+      </section>
+      <section className="admin-panel admin-command-card">
+        <PanelHeader title="Article ranking readiness" eyebrow="SEO + AEO in one view" action="Open article audit" onAction={() => navigate("/admin/seo/overview")} />
+        <div className="admin-readiness-summary"><div className="admin-readiness-ring"><strong>82</strong><span>/100</span></div><div><strong>Ready to compete</strong><p>Review these checks before publishing an article or guide.</p></div></div>
+        <ul className="admin-readiness-list">
+          <li><span><AppIcon name="check" size={15} />SEO title + description</span><b>24/24</b></li>
+          <li><span><AppIcon name="question" size={15} />Direct answer + FAQ</span><b>18/24</b></li>
+          <li><span><AppIcon name="code" size={15} />Article / FAQ schema</span><b>21/24</b></li>
+          <li><span><AppIcon name="link" size={15} />Internal links</span><b className="is-warning">Review 3</b></li>
+        </ul>
+        <div className="admin-card-actions"><button className="admin-button admin-button-primary" type="button" onClick={() => navigate("/admin/content/posts/new")}><AppIcon name="add" size={15} />New answer-first post</button><button className="admin-text-button" type="button" onClick={() => navigate("/admin/seo/aeo")}>View AEO opportunities <AppIcon name="arrowRight" size={14} /></button></div>
+      </section>
+    </div>
     <div className="admin-overview-grid">
       <section className="admin-panel admin-traffic-panel"><PanelHeader title="Audience overview" eyebrow="Last 30 days" action="View analytics" onAction={() => navigate("/admin/analytics")} /><div className="admin-chart-legend"><span><i className="legend-blue" />All visitors <b>128,402</b></span><span><i className="legend-lime" />Blog readers <b>34,880</b></span><select defaultValue="30"><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="90">Last 90 days</option></select></div><div className="admin-line-chart" aria-label="Visitors and blog readers over the last 30 days"><svg viewBox="0 0 800 220" role="img"><path className="chart-grid" d="M0 30H800M0 80H800M0 130H800M0 180H800" /><path className="chart-area" d="M0 170 C80 150 100 165 160 130 S260 115 320 135 S420 90 470 110 S560 75 620 95 S720 55 800 70 V220 H0Z" /><path className="chart-line chart-line-blue" d="M0 170 C80 150 100 165 160 130 S260 115 320 135 S420 90 470 110 S560 75 620 95 S720 55 800 70" /><path className="chart-line chart-line-lime" d="M0 194 C80 185 115 194 160 178 S250 168 320 182 S410 148 470 160 S560 130 620 149 S720 120 800 132" /></svg><div className="admin-chart-axis"><span>Jul 05</span><span>Jul 12</span><span>Jul 19</span><span>Jul 26</span><span>Aug 03</span></div></div></section>
       <section className="admin-panel admin-health-panel"><PanelHeader title="Search health" eyebrow="Needs attention" action="Open audit" onAction={() => navigate("/admin/seo/overview")} /><div className="admin-health-score"><div className="admin-score-ring" style={{ "--score": "86" } as React.CSSProperties}><strong>86</strong><span>/100</span></div><div><strong>Healthy foundation</strong><p>7 opportunities can improve discovery and answer readiness.</p></div></div><ul className="admin-health-list"><li><AppIcon name="check" size={16} />Sitemap is fresh <b>Good</b></li><li><AppIcon name="warning" size={16} />3 pages missing descriptions <b>Review</b></li><li><AppIcon name="check" size={16} />Bing verification active <b>Good</b></li></ul></section>

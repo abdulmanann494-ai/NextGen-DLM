@@ -18,4 +18,9 @@ implemented route groups:
 12. Loading, empty, offline, error, and permission states
 
 `dashboard-reference-atlas.png` is retained as a quick contact-sheet overview;
-the numbered boards are the source references for production UI work.
+the numbered boards are the source references for production UI work. The
+additional `01-desktop-overview-integrated.png` board is the approved overview
+direction: Analytics, publishing, search health, and the combined Article
+ranking readiness (SEO + AEO) control live together on the dashboard home.
+The SEO and AEO routes remain drill-down workspaces rather than prerequisites
+for seeing the most important ranking signals.
